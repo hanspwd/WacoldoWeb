@@ -1,4 +1,11 @@
-type StorageArea = 'local' | 'session';
+export type StorageArea = 'local' | 'session';
+
+const STORAGE_SYNC_EVENT = 'wacoldo:storage-sync';
+
+export interface StorageChangeDetail {
+  clave: string;
+  area: StorageArea;
+}
 
 function getStorage(area: StorageArea): Storage | null {
   if (typeof window === 'undefined') return null;
@@ -6,6 +13,19 @@ function getStorage(area: StorageArea): Storage | null {
     return area === 'local' ? window.localStorage : window.sessionStorage;
   } catch {
     return null;
+  }
+}
+
+function emitirCambioStorage(clave: string, area: StorageArea): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent<StorageChangeDetail>(STORAGE_SYNC_EVENT, {
+        detail: { clave, area },
+      })
+    );
+  } catch {
+    // Ignorar en entornos sin soporte de CustomEvent
   }
 }
 
@@ -26,7 +46,12 @@ export function guardarJSON(clave: string, valor: unknown, area: StorageArea = '
   if (!storage) return false;
 
   try {
-    storage.setItem(clave, JSON.stringify(valor));
+    const serializado = JSON.stringify(valor);
+    const actual = storage.getItem(clave);
+    storage.setItem(clave, serializado);
+    if (actual !== serializado) {
+      emitirCambioStorage(clave, area);
+    }
     return true;
   } catch {
     return false;
@@ -38,9 +63,48 @@ export function eliminarClave(clave: string, area: StorageArea = 'local'): boole
   if (!storage) return false;
 
   try {
+    const existia = storage.getItem(clave) !== null;
     storage.removeItem(clave);
+    if (existia) {
+      emitirCambioStorage(clave, area);
+    }
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Permite suscribirse de manera reactiva a cambios en una o varias claves de almacenamiento,
+ * tanto dentro de la misma pestaña (vía evento interno) como entre múltiples pestañas del navegador.
+ */
+export function suscribirCambiosStorage(
+  claves: string | string[],
+  callback: (clave: string) => void
+): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+
+  const conjuntoClaves = new Set(Array.isArray(claves) ? claves : [claves]);
+
+  const handleStorageNativo = (event: StorageEvent) => {
+    if (event.key && conjuntoClaves.has(event.key)) {
+      callback(event.key);
+    }
+  };
+
+  const handleStorageInterno = (event: Event) => {
+    const customEvent = event as CustomEvent<StorageChangeDetail>;
+    const clave = customEvent.detail?.clave;
+    if (clave && conjuntoClaves.has(clave)) {
+      callback(clave);
+    }
+  };
+
+  window.addEventListener('storage', handleStorageNativo);
+  window.addEventListener(STORAGE_SYNC_EVENT, handleStorageInterno);
+
+  return () => {
+    window.removeEventListener('storage', handleStorageNativo);
+    window.removeEventListener(STORAGE_SYNC_EVENT, handleStorageInterno);
+  };
 }

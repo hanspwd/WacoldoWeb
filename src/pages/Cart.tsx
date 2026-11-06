@@ -23,7 +23,7 @@ export const Cart = () => {
     aplicarCupon,
     removerCupon,
   } = useCart();
-  const { productos } = useProducts();
+  const { productos, descontarStock } = useProducts();
   const { showToast } = useToast();
 
   const [confirmarVaciar, setConfirmarVaciar] = useState(false);
@@ -50,9 +50,15 @@ export const Cart = () => {
 
   const handleCheckout = () => {
     const id = `WS-${Date.now().toString().slice(-6)}`;
+    descontarStock(
+      items.map((item) => ({
+        codigo: item.codigo,
+        cantidad: item.cantidad,
+      }))
+    );
     setPedidoConfirmado(id);
     vaciarCarrito();
-    showToast('¡Gracias por tu compra! Tu pedido fue generado con éxito.');
+    showToast('¡Gracias por tu compra! Tu pedido fue generado y el stock actualizado.');
   };
 
   const handleVaciar = () => {
@@ -72,8 +78,8 @@ export const Cart = () => {
             <p className="page-header__eyebrow">Pedido confirmado</p>
             <h1 className="order-success__title">¡Gracias por tu compra!</h1>
             <p className="order-success__text">
-              Tu pedido <strong>{pedidoConfirmado}</strong> fue generado correctamente. En una
-              tienda con backend recibirías el detalle por correo.
+              Tu pedido <strong>{pedidoConfirmado}</strong> fue generado correctamente y el stock
+              del inventario se actualizó de forma reactiva.
             </p>
             <ActionBar
               nodes={[

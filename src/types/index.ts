@@ -1,6 +1,7 @@
 export type TipoUsuario = 'Administrador' | 'Vendedor' | 'Cliente';
 
 export interface Usuario {
+  id?: string;
   run: string;
   rut?: string;
   nombre: string;
@@ -13,6 +14,8 @@ export interface Usuario {
   region: string;
   comuna: string;
   direccion?: string;
+  creadoEn?: string;
+  actualizadoEn?: string;
 }
 
 export interface Producto {
@@ -24,6 +27,7 @@ export interface Producto {
   stockCritico: number;
   categoria: string;
   imagen: string;
+  actualizadoEn?: string;
 }
 
 export interface ItemCarrito {
@@ -60,6 +64,14 @@ export interface ResultadoValidacion {
 export interface ResultadoOperacion {
   exito: boolean;
   mensaje: string;
+}
+
+export interface RespuestaMicroservicio<T> {
+  ok: boolean;
+  status: number;
+  data?: T;
+  mensaje?: string;
+  origen: 'local-storage' | 'microservice-api';
 }
 
 export interface BlogPost {

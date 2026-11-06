@@ -1,7 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Producto } from '@/types';
-import { CATEGORIAS, CLAVE_CATALOGO, productosIniciales } from '@/data';
-import { guardarJSON, leerJSON } from '@/services/storage';
+import { CATEGORIAS, CLAVE_CATALOGO } from '@/data';
+import { suscribirCambiosStorage } from '@/services/storage';
+import {
+  normalizarProducto,
+  obtenerProductosAlmacenados,
+  persistirProductos,
+} from '@/services/productService';
 
 interface ProductContextType {
   productos: Producto[];
@@ -9,50 +14,95 @@ interface ProductContextType {
   obtenerProducto: (codigo: string) => Producto | undefined;
   guardarProducto: (producto: Producto, enEdicion: boolean) => { exito: boolean; mensaje: string };
   eliminarProducto: (codigo: string) => boolean;
+  descontarStock: (items: Array<{ codigo: string; cantidad: number }>) => void;
 }
 
 const ProductContext = createContext<ProductContextType | undefined>(undefined);
 
+/**
+ * Proveedor reactivo de catálogo e inventario (`ProductProvider`).
+ * Persiste los cambios de forma síncrona mediante `productService` y sincroniza
+ * el estado ante eventos de almacenamiento o compras realizadas en el carrito.
+ */
 export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [productos, setProductos] = useState<Producto[]>(() => {
-    const guardados = leerJSON<Producto[]>(CLAVE_CATALOGO, productosIniciales);
-    return Array.isArray(guardados) && guardados.length > 0 ? guardados : productosIniciales;
-  });
+  const [productos, setProductos] = useState<Producto[]>(() => obtenerProductosAlmacenados());
 
   useEffect(() => {
-    guardarJSON(CLAVE_CATALOGO, productos);
-  }, [productos]);
+    return suscribirCambiosStorage(CLAVE_CATALOGO, () => {
+      setProductos(obtenerProductosAlmacenados());
+    });
+  }, []);
 
   const obtenerProducto = useCallback(
-    (codigo: string) => productos.find((producto) => producto.codigo === codigo),
+    (codigo: string) =>
+      productos.find(
+        (producto) => producto.codigo.toLowerCase() === codigo.trim().toLowerCase()
+      ),
     [productos]
   );
 
-  const guardarProducto = useCallback(
-    (producto: Producto, enEdicion: boolean) => {
-      if (!enEdicion) {
-        if (productos.some((item) => item.codigo === producto.codigo)) {
-          return { exito: false, mensaje: 'Ya existe un producto con este código.' };
-        }
-        setProductos((prev) => [...prev, producto]);
-      } else {
-        setProductos((prev) =>
-          prev.map((item) => (item.codigo === producto.codigo ? producto : item))
-        );
+  const guardarProducto = useCallback((producto: Producto, enEdicion: boolean) => {
+    const listaActual = obtenerProductosAlmacenados();
+    const normalizado = normalizarProducto(producto);
+
+    if (!enEdicion) {
+      if (
+        listaActual.some(
+          (item) => item.codigo.toLowerCase() === normalizado.codigo.toLowerCase()
+        )
+      ) {
+        return { exito: false, mensaje: 'Ya existe un producto con este código.' };
       }
+      const nuevaLista = persistirProductos([...listaActual, normalizado]);
+      setProductos(nuevaLista);
+    } else {
+      const nuevaLista = persistirProductos(
+        listaActual.map((item) =>
+          item.codigo.toLowerCase() === normalizado.codigo.toLowerCase()
+            ? normalizado
+            : item
+        )
+      );
+      setProductos(nuevaLista);
+    }
 
-      return {
-        exito: true,
-        mensaje: enEdicion ? 'Producto actualizado con éxito.' : 'Producto creado con éxito.',
-      };
-    },
-    [productos]
-  );
+    return {
+      exito: true,
+      mensaje: enEdicion ? 'Producto actualizado con éxito.' : 'Producto creado con éxito.',
+    };
+  }, []);
 
   const eliminarProducto = useCallback((codigo: string) => {
-    setProductos((prev) => prev.filter((producto) => producto.codigo !== codigo));
+    const codigoNorm = codigo.trim().toLowerCase();
+    const listaActual = obtenerProductosAlmacenados();
+    const nuevaLista = persistirProductos(
+      listaActual.filter((producto) => producto.codigo.toLowerCase() !== codigoNorm)
+    );
+    setProductos(nuevaLista);
     return true;
   }, []);
+
+  const descontarStock = useCallback(
+    (itemsCompra: Array<{ codigo: string; cantidad: number }>) => {
+      const mapaCantidades = new Map(
+        itemsCompra.map((item) => [item.codigo.toLowerCase(), item.cantidad])
+      );
+      const listaActual = obtenerProductosAlmacenados();
+      const actualizada = persistirProductos(
+        listaActual.map((producto) => {
+          const comprado = mapaCantidades.get(producto.codigo.toLowerCase());
+          if (!comprado) return producto;
+          return {
+            ...producto,
+            stock: Math.max(0, producto.stock - comprado),
+            actualizadoEn: new Date().toISOString(),
+          };
+        })
+      );
+      setProductos(actualizada);
+    },
+    []
+  );
 
   const value = useMemo(
     () => ({
@@ -61,8 +111,9 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       obtenerProducto,
       guardarProducto,
       eliminarProducto,
+      descontarStock,
     }),
-    [productos, obtenerProducto, guardarProducto, eliminarProducto]
+    [productos, obtenerProducto, guardarProducto, eliminarProducto, descontarStock]
   );
 
   return <ProductContext.Provider value={value}>{children}</ProductContext.Provider>;

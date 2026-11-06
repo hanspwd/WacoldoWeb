@@ -56,6 +56,34 @@ export function formatearRut(valor: unknown): string {
   return cuerpoFormateado + '-' + dv;
 }
 
+/**
+ * Corrige el dígito verificador de un RUT ingresado o genera un RUT chileno válido (Módulo 11)
+ * para agilizar el registro y las pruebas de usuarios administrativos o clientes.
+ */
+export function autocompletarRutValido(valorActual?: unknown): string {
+  const texto = limpiar(valorActual);
+  const tieneGuion = texto.includes('-');
+  const parteCuerpo = tieneGuion
+    ? texto.split('-')[0].replace(/[^0-9]/g, '')
+    : texto.replace(/[^0-9]/g, '');
+
+  let cuerpo = parteCuerpo;
+
+  // Si ya tenía 8 o 9 dígitos pegados (cuerpo + posible DV erróneo), usamos los primeros 8 dígitos
+  if (!tieneGuion && cuerpo.length >= 8) {
+    cuerpo = cuerpo.slice(0, 8);
+  }
+
+  // Si el campo está vacío o tiene menos de 7 dígitos, generamos un cuerpo válido aleatorio
+  if (cuerpo.length < 7 || cuerpo.length > 8) {
+    const baseAleatoria = Math.floor(10000000 + Math.random() * 14999999);
+    cuerpo = String(baseAleatoria);
+  }
+
+  const dv = calcularDigitoVerificador(cuerpo);
+  return formatearRut(`${cuerpo}${dv}`);
+}
+
 export function validarRut(valor: unknown): ResultadoValidacion {
   const texto = limpiar(valor);
   if (texto.length === 0) {
@@ -74,7 +102,10 @@ export function validarRut(valor: unknown): ResultadoValidacion {
   const digitoVerificador = limpio.slice(-1);
   const dvEsperado = calcularDigitoVerificador(cuerpo);
   if (digitoVerificador !== dvEsperado) {
-    return valido('El RUT ingresado no es válido (dígito verificador incorrecto).');
+    const sugerido = formatearRut(`${cuerpo}${dvEsperado}`);
+    return valido(
+      `El dígito verificador no coincide (para ese RUN corresponde -${dvEsperado}, ej: ${sugerido}).`
+    );
   }
   return valido('');
 }

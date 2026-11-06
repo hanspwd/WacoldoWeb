@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
 export type FormErrors<T> = Partial<Record<keyof T, string>>;
@@ -8,15 +8,32 @@ interface UseFormOptions<T> {
   validate?: FormValidator<T>;
 }
 
+/**
+ * Hook reutilizable para manejo reactivo de formularios.
+ * Mantiene una referencia síncrona (`valuesRef`) además del estado de React para
+ * garantizar que `setValue` + `validateField` en un mismo evento (`onBlur` / `onChange`)
+ * siempre evalúen el valor más reciente sin cierres obsoletos (stale closures).
+ */
 export function useForm<T extends Record<string, string>>(
   initialValues: T,
   { validate }: UseFormOptions<T> = {}
 ) {
-  const [values, setValues] = useState<T>(initialValues);
+  const [values, setValuesState] = useState<T>(initialValues);
+  const valuesRef = useRef<T>(initialValues);
   const [errors, setErrors] = useState<FormErrors<T>>({});
 
+  const setValues = useCallback((next: T | ((prev: T) => T)) => {
+    setValuesState((prev) => {
+      const resolved = typeof next === 'function' ? (next as (prev: T) => T)(prev) : next;
+      valuesRef.current = resolved;
+      return resolved;
+    });
+  }, []);
+
   const setValue = useCallback((name: keyof T, value: string) => {
-    setValues((prev) => ({ ...prev, [name]: value }));
+    const nextSnapshot = { ...valuesRef.current, [name]: value };
+    valuesRef.current = nextSnapshot;
+    setValuesState(nextSnapshot);
     setErrors((prev) => {
       if (!prev[name]) return prev;
       const next = { ...prev };
@@ -34,15 +51,33 @@ export function useForm<T extends Record<string, string>>(
 
   const validateAll = useCallback((): boolean => {
     if (!validate) return true;
-    const nextErrors = validate(values);
+    const nextErrors = validate(valuesRef.current);
     setErrors(nextErrors);
+
+    const firstErrorKey = Object.keys(nextErrors)[0];
+    if (firstErrorKey && typeof document !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        const element =
+          document.getElementById(firstErrorKey) ??
+          document.querySelector<HTMLElement>(`[name="${firstErrorKey}"]`);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          element.focus?.();
+        }
+      });
+    }
+
     return Object.keys(nextErrors).length === 0;
-  }, [validate, values]);
+  }, [validate]);
 
   const validateField = useCallback(
-    (name: keyof T) => {
+    (name: keyof T, overrideValue?: string) => {
       if (!validate) return;
-      const nextErrors = validate(values);
+      const targetValues =
+        overrideValue !== undefined
+          ? { ...valuesRef.current, [name]: overrideValue }
+          : valuesRef.current;
+      const nextErrors = validate(targetValues);
       setErrors((prev) => {
         const next = { ...prev };
         if (nextErrors[name]) {
@@ -53,12 +88,13 @@ export function useForm<T extends Record<string, string>>(
         return next;
       });
     },
-    [validate, values]
+    [validate]
   );
 
   const reset = useCallback(
     (nextValues: T = initialValues) => {
-      setValues(nextValues);
+      valuesRef.current = nextValues;
+      setValuesState(nextValues);
       setErrors({});
     },
     [initialValues]

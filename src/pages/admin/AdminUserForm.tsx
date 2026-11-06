@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -6,17 +6,20 @@ import { useToast } from '@/context/ToastContext';
 import type { TipoUsuario, Usuario } from '@/types';
 import { TIPOS_USUARIO } from '@/data';
 import {
+  autocompletarRutValido,
   formatearRut,
-  validarApellidos,
+  limpiarRut,
   validarConfirmacionContrasena,
   validarContrasena,
   validarCorreo,
-  validarDireccion,
+  validarLargo,
   validarNombreUsuario,
   validarRut,
   validarTelefono,
 } from '@/utils/validaciones';
 import { ActionBar } from '@/components/ui/ActionGroup';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Field, Select, TextInput } from '@/components/ui/Field';
@@ -44,126 +47,200 @@ interface UserFormValues {
   [key: string]: string;
 }
 
+const DESCRIPCION_ROL: Record<TipoUsuario, string> = {
+  Administrador:
+    'Acceso total al sistema: Dashboard, mantenedor de Productos y gestión completa de Usuarios.',
+  Vendedor:
+    'Personal administrativo comercial: acceso al Dashboard y gestión del catálogo e inventario de Productos.',
+  Cliente: 'Acceso a la tienda pública, carrito de compras y cupones de descuento.',
+};
+
 export const AdminUserForm = () => {
   const { usuarios, guardarUsuarioAdmin } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const [activarSesionAlGuardar, setActivarSesionAlGuardar] = useState(false);
 
   const correoParam = searchParams.get('correo');
+  const tipoParam = searchParams.get('tipo') as TipoUsuario | null;
   const enEdicion = Boolean(correoParam);
+
+  const tipoInicial: TipoUsuario =
+    tipoParam && TIPOS_USUARIO.includes(tipoParam) ? tipoParam : 'Administrador';
+
   const usuarioOriginal = useMemo(
     () =>
       correoParam
-        ? usuarios.find((usuario) => usuario.correo.toLowerCase() === correoParam.toLowerCase()) ?? null
+        ? usuarios.find(
+            (usuario) => usuario.correo.trim().toLowerCase() === correoParam.trim().toLowerCase()
+          ) ?? null
         : null,
     [correoParam, usuarios]
   );
 
   usePageTitle(enEdicion ? 'Editar usuario' : 'Nuevo usuario');
 
-  const { values, errors, setValue, setErrors, validateAll, validateField } =
-    useForm<UserFormValues>(
-      {
-        run: usuarioOriginal ? usuarioOriginal.rut || usuarioOriginal.run : '',
-        nombre: usuarioOriginal?.nombre ?? '',
-        apellidos: usuarioOriginal?.apellidos ?? '',
-        correo: usuarioOriginal?.correo ?? '',
-        password: '',
-        confirmar: '',
-        telefono: usuarioOriginal?.telefono ?? '',
-        fechaNacimiento: usuarioOriginal?.fechaNacimiento ?? '',
-        tipo: usuarioOriginal?.tipo ?? 'Cliente',
-        region: usuarioOriginal?.region ?? '',
-        comuna: usuarioOriginal?.comuna ?? '',
-        direccion: usuarioOriginal?.direccion ?? '',
-      },
-      {
-        validate: (current) => {
-          const nextErrors: Partial<Record<keyof UserFormValues, string>> = {};
+  const valoresBase = useMemo<UserFormValues>(
+    () => ({
+      run: usuarioOriginal ? usuarioOriginal.rut || usuarioOriginal.run : '',
+      nombre: usuarioOriginal?.nombre ?? '',
+      apellidos: usuarioOriginal?.apellidos ?? '',
+      correo: usuarioOriginal?.correo ?? '',
+      password: '',
+      confirmar: '',
+      telefono: usuarioOriginal?.telefono ?? '',
+      fechaNacimiento: usuarioOriginal?.fechaNacimiento ?? '',
+      tipo: usuarioOriginal?.tipo ?? tipoInicial,
+      region: usuarioOriginal?.region || 'Metropolitana de Santiago',
+      comuna: usuarioOriginal?.comuna || 'Santiago',
+      direccion: usuarioOriginal?.direccion ?? '',
+    }),
+    [tipoInicial, usuarioOriginal]
+  );
 
-          const run = validarRut(current.run);
-          if (!run.valido) nextErrors.run = run.mensaje;
+  const { values, errors, setValue, setErrors, reset, validateAll, validateField } =
+    useForm<UserFormValues>(valoresBase, {
+      validate: (current) => {
+        const nextErrors: Partial<Record<keyof UserFormValues, string>> = {};
 
-          const nombre = validarNombreUsuario(current.nombre);
-          if (!nombre.valido) nextErrors.nombre = nombre.mensaje;
+        const run = validarRut(current.run);
+        if (!run.valido) {
+          nextErrors.run = run.mensaje;
+        } else {
+          const rutLimpio = limpiarRut(current.run);
+          const originalEmail = usuarioOriginal?.correo.trim().toLowerCase();
+          const duplicadoRut = usuarios.some((item) => {
+            if (enEdicion && originalEmail && item.correo.trim().toLowerCase() === originalEmail) {
+              return false;
+            }
+            return limpiarRut(item.rut || item.run) === rutLimpio;
+          });
+          if (duplicadoRut) {
+            nextErrors.run = 'Este RUN / RUT ya pertenece a otro usuario registrado.';
+          }
+        }
 
-          const apellidos = validarApellidos(current.apellidos);
+        const nombre = validarNombreUsuario(current.nombre);
+        if (!nombre.valido) nextErrors.nombre = nombre.mensaje;
+
+        if (current.apellidos.trim() !== '') {
+          const apellidos = validarLargo(current.apellidos, null, 100, 'Apellidos');
           if (!apellidos.valido) nextErrors.apellidos = apellidos.mensaje;
+        }
 
-          const correo = validarCorreo(current.correo);
-          if (!correo.valido) {
-            nextErrors.correo = correo.mensaje;
-          } else if (
-            !enEdicion &&
-            usuarios.some(
-              (usuario) => usuario.correo.toLowerCase() === current.correo.toLowerCase()
-            )
-          ) {
+        const correo = validarCorreo(current.correo);
+        if (!correo.valido) {
+          nextErrors.correo = correo.mensaje;
+        } else {
+          const correoNorm = current.correo.trim().toLowerCase();
+          const originalNorm = usuarioOriginal?.correo.trim().toLowerCase();
+          const existeCorreo = usuarios.some((item) => {
+            const itemNorm = item.correo.trim().toLowerCase();
+            if (enEdicion && originalNorm && itemNorm === originalNorm) return false;
+            return itemNorm === correoNorm;
+          });
+          if (existeCorreo) {
             nextErrors.correo = 'El correo ya está registrado.';
           }
+        }
 
-          if (!enEdicion || current.password !== '' || current.confirmar !== '') {
-            const password = validarContrasena(current.password);
-            if (!password.valido) nextErrors.password = password.mensaje;
+        if (!enEdicion || current.password !== '' || current.confirmar !== '') {
+          const password = validarContrasena(current.password);
+          if (!password.valido) nextErrors.password = password.mensaje;
 
-            const confirmacion = validarConfirmacionContrasena(
-              current.password,
-              current.confirmar
-            );
-            if (!confirmacion.valido) nextErrors.confirmar = confirmacion.mensaje;
+          const confirmacion = validarConfirmacionContrasena(current.password, current.confirmar);
+          if (!confirmacion.valido) nextErrors.confirmar = confirmacion.mensaje;
+        }
+
+        const telefono = validarTelefono(current.telefono);
+        if (!telefono.valido) nextErrors.telefono = telefono.mensaje;
+
+        if (current.fechaNacimiento !== '') {
+          const hoy = new Date();
+          hoy.setHours(0, 0, 0, 0);
+          if (new Date(`${current.fechaNacimiento}T00:00:00`) > hoy) {
+            nextErrors.fechaNacimiento = 'La fecha de nacimiento no puede ser futura.';
           }
+        }
 
-          const telefono = validarTelefono(current.telefono);
-          if (!telefono.valido) nextErrors.telefono = telefono.mensaje;
-
-          if (current.fechaNacimiento !== '') {
-            const hoy = new Date();
-            hoy.setHours(0, 0, 0, 0);
-            if (new Date(`${current.fechaNacimiento}T00:00:00`) > hoy) {
-              nextErrors.fechaNacimiento = 'La fecha de nacimiento no puede ser futura.';
-            }
-          }
-
-          const direccion = validarDireccion(current.direccion);
+        if (current.direccion.trim() !== '') {
+          const direccion = validarLargo(current.direccion, null, 300, 'Dirección');
           if (!direccion.valido) nextErrors.direccion = direccion.mensaje;
+        }
 
-          if (!current.region) nextErrors.region = 'Debes seleccionar una región.';
-          if (!current.comuna) nextErrors.comuna = 'Debes seleccionar una comuna.';
+        if (!current.region) nextErrors.region = 'Debes seleccionar una región.';
+        if (!current.comuna) nextErrors.comuna = 'Debes seleccionar una comuna.';
 
-          return nextErrors;
-        },
-      }
-    );
+        return nextErrors;
+      },
+    });
+
+  // Sincroniza el formulario si cambian los parámetros de URL (?correo= o ?tipo=)
+  useEffect(() => {
+    reset(valoresBase);
+  }, [reset, valoresBase]);
 
   const handleRutBlur = () => {
     if (values.run.trim() && validarRut(values.run).valido) {
-      setValue('run', formatearRut(values.run));
+      const formateado = formatearRut(values.run);
+      setValue('run', formateado);
+      validateField('run', formateado);
+      return;
     }
+    validateField('run');
+  };
+
+  const handleAutocompletarRut = () => {
+    let rutGenerado = autocompletarRutValido(values.run);
+    let intentos = 0;
+    while (
+      intentos < 10 &&
+      usuarios.some((u) => limpiarRut(u.rut || u.run) === limpiarRut(rutGenerado))
+    ) {
+      rutGenerado = autocompletarRutValido('');
+      intentos++;
+    }
+    setValue('run', rutGenerado);
+    validateField('run', rutGenerado);
+    showToast(`RUT válido asignado: ${rutGenerado}`, 'info');
   };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!validateAll()) return;
+    if (!validateAll()) {
+      showToast('Por favor revisa los campos marcados en rojo antes de guardar.', 'danger');
+      return;
+    }
+
+    const rutFormateado = formatearRut(values.run);
+    const runLimpio = limpiarRut(values.run);
+    const rolSeleccionado = (values.tipo as TipoUsuario) || 'Cliente';
 
     const payload: Usuario = {
-      run: values.run,
-      rut: values.run,
+      run: runLimpio,
+      rut: rutFormateado,
       nombre: values.nombre.trim(),
       apellidos: values.apellidos.trim(),
-      correo: enEdicion && usuarioOriginal ? usuarioOriginal.correo : values.correo.trim(),
+      correo: values.correo.trim().toLowerCase(),
       password: values.password !== '' ? values.password : usuarioOriginal?.password ?? '',
       telefono: values.telefono.trim(),
       fechaNacimiento: values.fechaNacimiento,
-      tipo: values.tipo as TipoUsuario,
+      tipo: rolSeleccionado,
       region: values.region,
       comuna: values.comuna,
-      direccion: values.direccion.trim(),
+      direccion:
+        values.direccion.trim() ||
+        (rolSeleccionado !== 'Cliente' ? 'Casa matriz' : 'Sin dirección especificada'),
     };
 
-    const resultado = guardarUsuarioAdmin(payload, enEdicion, correoParam || undefined);
+    const resultado = guardarUsuarioAdmin(payload, enEdicion, correoParam || undefined, {
+      activarSesion: activarSesionAlGuardar,
+    });
+
     if (!resultado.exito) {
-      setErrors((prev) => ({ ...prev, correo: resultado.mensaje }));
+      const campoError = resultado.campo ?? 'correo';
+      setErrors((prev) => ({ ...prev, [campoError]: resultado.mensaje }));
       showToast(resultado.mensaje, 'danger');
       return;
     }
@@ -195,15 +272,17 @@ export const AdminUserForm = () => {
     );
   }
 
+  const tipoSeleccionado = (values.tipo as TipoUsuario) || 'Cliente';
+
   return (
     <>
       <PageHeader
-        eyebrow="Usuarios"
-        title={enEdicion ? 'Editar usuario' : 'Nuevo usuario'}
+        eyebrow="Usuarios y Personal"
+        title={enEdicion ? 'Editar usuario' : 'Registrar usuario / personal'}
         description={
           enEdicion
-            ? 'Actualiza los datos del usuario. Si dejas la contraseña en blanco, se mantendrá la actual.'
-            : 'Crea una cuenta y define su rol dentro de la tienda.'
+            ? 'Actualiza los datos o el rol del usuario. Si dejas la contraseña en blanco, se mantendrá la actual.'
+            : 'Registra personal administrativo (Administrador o Vendedor) o cuentas de Cliente con persistencia reactiva inmediata.'
         }
         actions={[
           {
@@ -220,6 +299,47 @@ export const AdminUserForm = () => {
         <div className="card-body">
           <form onSubmit={handleSubmit} noValidate>
             <FormSection
+              title="Rol y permisos en el sistema"
+              description="Selecciona el perfil que tendrá la cuenta dentro de la plataforma."
+            >
+              <FormGrid>
+                <FormCol span={6}>
+                  <Field id="tipo" label="Tipo de usuario (Rol)" required>
+                    <Select
+                      id="tipo"
+                      name="tipo"
+                      value={values.tipo}
+                      options={TIPOS_USUARIO.map((tipo) => ({ value: tipo, label: tipo }))}
+                      onChange={(event) => setValue('tipo', event.target.value)}
+                    />
+                  </Field>
+                </FormCol>
+
+                <FormCol span={6}>
+                  <div className="p-3 rounded-3 border bg-light h-100 d-flex flex-column justify-content-center">
+                    <div className="d-flex align-items-center gap-2 mb-1">
+                      <span className="small text-secondary fw-semibold">Perfil activo:</span>
+                      <Badge
+                        tone={
+                          tipoSeleccionado === 'Administrador'
+                            ? 'primary'
+                            : tipoSeleccionado === 'Vendedor'
+                              ? 'accent'
+                              : 'neutral'
+                        }
+                      >
+                        {tipoSeleccionado}
+                      </Badge>
+                    </div>
+                    <p className="small text-secondary mb-0">
+                      {DESCRIPCION_ROL[tipoSeleccionado]}
+                    </p>
+                  </div>
+                </FormCol>
+              </FormGrid>
+            </FormSection>
+
+            <FormSection
               title="Datos personales"
               description="Información de identificación y contacto del usuario."
             >
@@ -229,21 +349,30 @@ export const AdminUserForm = () => {
                     id="run"
                     label="RUN / RUT"
                     error={errors.run}
-                    hint="Ej: 12.345.678-5"
+                    hint="Ej: 12.345.678-5 (valida dígito verificador Módulo 11)"
                     required
                   >
-                    <TextInput
-                      id="run"
-                      name="run"
-                      value={values.run}
-                      maxLength={12}
-                      invalid={Boolean(errors.run)}
-                      onChange={(event) => setValue('run', event.target.value)}
-                      onBlur={() => {
-                        handleRutBlur();
-                        validateField('run');
-                      }}
-                    />
+                    <div className="d-flex gap-2">
+                      <TextInput
+                        id="run"
+                        name="run"
+                        value={values.run}
+                        maxLength={12}
+                        placeholder="12.345.678-5"
+                        invalid={Boolean(errors.run)}
+                        onChange={(event) => setValue('run', event.target.value)}
+                        onBlur={handleRutBlur}
+                      />
+                      <Button
+                        type="button"
+                        variant="soft"
+                        size="sm"
+                        onClick={handleAutocompletarRut}
+                        title="Calcula el dígito verificador correcto o genera un RUT válido de prueba"
+                      >
+                        Autocompletar DV
+                      </Button>
+                    </div>
                   </Field>
                 </FormCol>
 
@@ -254,6 +383,7 @@ export const AdminUserForm = () => {
                       name="nombre"
                       value={values.nombre}
                       maxLength={50}
+                      placeholder="Ej: Camila"
                       invalid={Boolean(errors.nombre)}
                       onChange={(event) => setValue('nombre', event.target.value)}
                       onBlur={() => validateField('nombre')}
@@ -262,12 +392,18 @@ export const AdminUserForm = () => {
                 </FormCol>
 
                 <FormCol span={6}>
-                  <Field id="apellidos" label="Apellidos" error={errors.apellidos} required>
+                  <Field
+                    id="apellidos"
+                    label="Apellidos"
+                    error={errors.apellidos}
+                    hint="Opcional."
+                  >
                     <TextInput
                       id="apellidos"
                       name="apellidos"
                       value={values.apellidos}
                       maxLength={100}
+                      placeholder="Ej: Soto Rojas"
                       invalid={Boolean(errors.apellidos)}
                       onChange={(event) => setValue('apellidos', event.target.value)}
                       onBlur={() => validateField('apellidos')}
@@ -276,13 +412,19 @@ export const AdminUserForm = () => {
                 </FormCol>
 
                 <FormCol span={6}>
-                  <Field id="telefono" label="Teléfono" error={errors.telefono} hint="Opcional.">
+                  <Field
+                    id="telefono"
+                    label="Teléfono"
+                    error={errors.telefono}
+                    hint="Opcional. Entre 8 y 15 dígitos numéricos."
+                  >
                     <TextInput
                       id="telefono"
                       name="telefono"
                       type="tel"
                       value={values.telefono}
                       maxLength={15}
+                      placeholder="987654321"
                       invalid={Boolean(errors.telefono)}
                       onChange={(event) => setValue('telefono', event.target.value)}
                       onBlur={() => validateField('telefono')}
@@ -308,32 +450,20 @@ export const AdminUserForm = () => {
                     />
                   </Field>
                 </FormCol>
-
-                <FormCol span={6}>
-                  <Field id="tipo" label="Tipo de usuario">
-                    <Select
-                      id="tipo"
-                      name="tipo"
-                      value={values.tipo}
-                      options={TIPOS_USUARIO.map((tipo) => ({ value: tipo, label: tipo }))}
-                      onChange={(event) => setValue('tipo', event.target.value)}
-                    />
-                  </Field>
-                </FormCol>
               </FormGrid>
             </FormSection>
 
             <FormSection
-              title="Acceso"
-              description="Credenciales con las que el usuario ingresará a la tienda."
+              title="Credenciales de acceso"
+              description="Correo institucional/comercial y contraseña con los que iniciará sesión."
             >
               <FormGrid>
                 <FormCol span={12}>
                   <Field
                     id="correo"
-                    label="Correo"
+                    label="Correo electrónico"
                     error={errors.correo}
-                    hint={enEdicion ? 'El correo no se puede modificar.' : undefined}
+                    hint="Dominios permitidos: @duoc.cl, @profesor.duoc.cl y @gmail.com"
                     required
                   >
                     <TextInput
@@ -342,7 +472,7 @@ export const AdminUserForm = () => {
                       type="email"
                       value={values.correo}
                       maxLength={100}
-                      disabled={enEdicion}
+                      placeholder="usuario@duoc.cl"
                       invalid={Boolean(errors.correo)}
                       onChange={(event) => setValue('correo', event.target.value)}
                       onBlur={() => validateField('correo')}
@@ -355,6 +485,7 @@ export const AdminUserForm = () => {
                     id="password"
                     label={enEdicion ? 'Nueva contraseña (opcional)' : 'Contraseña'}
                     error={errors.password}
+                    hint="Entre 4 y 10 caracteres."
                     required={!enEdicion}
                   >
                     <TextInput
@@ -363,6 +494,7 @@ export const AdminUserForm = () => {
                       type="password"
                       value={values.password}
                       maxLength={10}
+                      placeholder="4 a 10 caracteres"
                       invalid={Boolean(errors.password)}
                       autoComplete="new-password"
                       onChange={(event) => setValue('password', event.target.value)}
@@ -376,6 +508,7 @@ export const AdminUserForm = () => {
                     id="confirmar"
                     label="Confirmar contraseña"
                     error={errors.confirmar}
+                    hint="Repite la contraseña ingresada."
                     required={!enEdicion}
                   >
                     <TextInput
@@ -384,6 +517,7 @@ export const AdminUserForm = () => {
                       type="password"
                       value={values.confirmar}
                       maxLength={10}
+                      placeholder="Repite la contraseña"
                       invalid={Boolean(errors.confirmar)}
                       autoComplete="new-password"
                       onChange={(event) => setValue('confirmar', event.target.value)}
@@ -394,7 +528,7 @@ export const AdminUserForm = () => {
               </FormGrid>
             </FormSection>
 
-            <FormSection title="Ubicación" description="Dirección y zona de despacho del usuario.">
+            <FormSection title="Ubicación" description="Dirección y zona asociada al usuario.">
               <FormGrid>
                 <RegionComunaFields
                   region={values.region}
@@ -411,12 +545,18 @@ export const AdminUserForm = () => {
                 />
 
                 <FormCol span={12}>
-                  <Field id="direccion" label="Dirección" error={errors.direccion} required>
+                  <Field
+                    id="direccion"
+                    label="Dirección"
+                    error={errors.direccion}
+                    hint="Opcional para personal administrativo (por defecto Casa matriz)."
+                  >
                     <TextInput
                       id="direccion"
                       name="direccion"
                       value={values.direccion}
                       maxLength={300}
+                      placeholder="Ej: Av. Vicuña Mackenna 4917 / Casa matriz"
                       invalid={Boolean(errors.direccion)}
                       onChange={(event) => setValue('direccion', event.target.value)}
                       onBlur={() => validateField('direccion')}
@@ -424,10 +564,26 @@ export const AdminUserForm = () => {
                   </Field>
                 </FormCol>
               </FormGrid>
+
+              {!enEdicion && (
+                <div className="form-check mt-3">
+                  <input
+                    id="activar-sesion-guardar"
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={activarSesionAlGuardar}
+                    onChange={(event) => setActivarSesionAlGuardar(event.target.checked)}
+                  />
+                  <label htmlFor="activar-sesion-guardar" className="form-check-label small">
+                    Iniciar sesión automáticamente con esta cuenta al guardar (ideal para probar el
+                    nuevo usuario de inmediato).
+                  </label>
+                </div>
+              )}
             </FormSection>
 
             <FormActions
-              submitLabel={enEdicion ? 'Guardar cambios' : 'Crear usuario'}
+              submitLabel={enEdicion ? 'Guardar cambios' : `Registrar ${tipoSeleccionado}`}
               cancelTo="/admin/usuarios"
               cancelLabel="Volver"
             />

@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useProducts } from '@/context/ProductContext';
-import { obtenerMensajes } from '@/services/messages';
+import { obtenerMensajes, suscribirMensajes } from '@/services/messages';
 import { esStockCritico, formatearPrecio } from '@/utils/validaciones';
 import { ActionBar } from '@/components/ui/ActionGroup';
 import { Badge } from '@/components/ui/Badge';
@@ -12,21 +12,32 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { Button } from '@/components/ui/Button';
-import type { Producto } from '@/types';
+import type { MensajeContacto, Producto } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 export const Dashboard = () => {
-  const { user, usuarios } = useAuth();
+  const { user, usuarios, personalAdministrativo } = useAuth();
   const { productos } = useProducts();
+  const [mensajes, setMensajes] = useState<MensajeContacto[]>(() => obtenerMensajes());
 
   usePageTitle('Dashboard');
 
-  const mensajes = useMemo(() => obtenerMensajes(), []);
+  useEffect(() => {
+    return suscribirMensajes((nuevos) => {
+      setMensajes(nuevos);
+    });
+  }, []);
+
   const criticos = useMemo(
-    () => productos.filter((producto) => producto.stock > 0 && esStockCritico(producto.stock, producto.stockCritico)),
+    () =>
+      productos.filter(
+        (producto) =>
+          producto.stock > 0 && esStockCritico(producto.stock, producto.stockCritico)
+      ),
     [productos]
   );
   const esAdmin = user?.tipo === 'Administrador';
+  const totalClientes = usuarios.length - personalAdministrativo.length;
 
   const columnas: Array<DataColumn<Producto>> = [
     { key: 'codigo', header: 'Código', render: (producto) => <strong>{producto.codigo}</strong> },
@@ -75,7 +86,7 @@ export const Dashboard = () => {
       <PageHeader
         eyebrow="Dashboard"
         title={`Hola, ${user?.nombre ?? 'equipo'}`}
-        description="Este es el resumen de tu tienda. Revisa el estado del catálogo y accede rápido a las tareas más frecuentes."
+        description="Este es el resumen reactivo de tu tienda. Revisa el estado del catálogo, el personal administrativo y las tareas más frecuentes."
         actions={[
           {
             keyId: 'nuevo',
@@ -84,6 +95,17 @@ export const Dashboard = () => {
             variant: 'primary',
             icon: 'plus',
           },
+          ...(esAdmin
+            ? [
+                {
+                  keyId: 'nuevo-staff',
+                  label: 'Nuevo personal admin',
+                  to: '/admin/usuario-form?tipo=Administrador',
+                  variant: 'soft' as const,
+                  icon: 'users' as const,
+                },
+              ]
+            : []),
           {
             keyId: 'tienda',
             label: 'Ver tienda',
@@ -109,7 +131,7 @@ export const Dashboard = () => {
           value={usuarios.length}
           icon="users"
           tone="success"
-          hint="Clientes y equipo"
+          hint={`${personalAdministrativo.length} staff · ${totalClientes} clientes`}
         />
         <StatCard
           label="Mensajes"
@@ -148,8 +170,8 @@ export const Dashboard = () => {
                     ? [
                         {
                           keyId: 'nuevo-usuario',
-                          label: 'Nuevo usuario',
-                          to: '/admin/usuario-form',
+                          label: 'Registrar personal / usuario',
+                          to: '/admin/usuario-form?tipo=Administrador',
                           variant: 'outline' as const,
                           icon: 'user' as const,
                         },
@@ -166,6 +188,35 @@ export const Dashboard = () => {
               />
             </div>
           </Card>
+
+          {esAdmin && (
+            <Card className="mt-4">
+              <div className="card-body">
+                <SectionHeader
+                  title={`Personal administrativo activo (${personalAdministrativo.length})`}
+                  description="Cuentas con rol Administrador o Vendedor habilitadas en el sistema."
+                />
+                <ul className="message-list">
+                  {personalAdministrativo.map((miembro) => (
+                    <li key={miembro.correo}>
+                      <div className="d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                          <strong>{`${miembro.nombre} ${miembro.apellidos || ''}`.trim()}</strong>{' '}
+                          <span>({miembro.correo})</span>
+                        </div>
+                        <Badge tone={miembro.tipo === 'Administrador' ? 'primary' : 'accent'}>
+                          {miembro.tipo}
+                        </Badge>
+                      </div>
+                      <p className="small mb-0">
+                        RUN: {miembro.rut || miembro.run} · {miembro.comuna}, {miembro.region}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Card>
+          )}
 
           {mensajes.length > 0 && (
             <Card className="mt-4">

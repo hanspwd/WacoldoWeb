@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useProducts } from '@/context/ProductContext';
@@ -53,50 +53,56 @@ export const AdminProductForm = () => {
 
   usePageTitle(enEdicion ? 'Editar producto' : 'Nuevo producto');
 
-  const { values, errors, setValue, setErrors, validateAll, validateField } =
-    useForm<ProductFormValues>(
-      {
-        codigo: producto?.codigo ?? '',
-        nombre: producto?.nombre ?? '',
-        descripcion: producto?.descripcion ?? '',
-        precio: producto ? String(producto.precio) : '',
-        stock: producto ? String(producto.stock) : '',
-        stockCritico: producto ? String(producto.stockCritico) : '',
-        categoria: producto?.categoria ?? '',
-        imagen: producto?.imagen ?? '',
+  const valoresBase = useMemo<ProductFormValues>(
+    () => ({
+      codigo: producto?.codigo ?? '',
+      nombre: producto?.nombre ?? '',
+      descripcion: producto?.descripcion ?? '',
+      precio: producto ? String(producto.precio) : '',
+      stock: producto ? String(producto.stock) : '',
+      stockCritico: producto ? String(producto.stockCritico) : '',
+      categoria: producto?.categoria ?? '',
+      imagen: producto?.imagen ?? '',
+    }),
+    [producto]
+  );
+
+  const { values, errors, setValue, setErrors, reset, validateAll, validateField } =
+    useForm<ProductFormValues>(valoresBase, {
+      validate: (current) => {
+        const nextErrors: Partial<Record<keyof ProductFormValues, string>> = {};
+
+        let codigo = validarCodigoProducto(current.codigo);
+        if (!enEdicion && codigo.valido && obtenerProducto(current.codigo)) {
+          codigo = { valido: false, mensaje: 'El código ya está en uso.' };
+        }
+        if (!codigo.valido) nextErrors.codigo = codigo.mensaje;
+
+        const nombre = validarNombreProducto(current.nombre);
+        if (!nombre.valido) nextErrors.nombre = nombre.mensaje;
+
+        const descripcion = validarDescripcion(current.descripcion);
+        if (!descripcion.valido) nextErrors.descripcion = descripcion.mensaje;
+
+        const precio = validarPrecio(current.precio);
+        if (!precio.valido) nextErrors.precio = precio.mensaje;
+
+        const stock = validarStock(current.stock);
+        if (!stock.valido) nextErrors.stock = stock.mensaje;
+
+        const stockCritico = validarStockCritico(current.stockCritico);
+        if (!stockCritico.valido) nextErrors.stockCritico = stockCritico.mensaje;
+
+        const categoria = validarCategoria(current.categoria);
+        if (!categoria.valido) nextErrors.categoria = categoria.mensaje;
+
+        return nextErrors;
       },
-      {
-        validate: (current) => {
-          const nextErrors: Partial<Record<keyof ProductFormValues, string>> = {};
+    });
 
-          let codigo = validarCodigoProducto(current.codigo);
-          if (!enEdicion && codigo.valido && obtenerProducto(current.codigo)) {
-            codigo = { valido: false, mensaje: 'El código ya está en uso.' };
-          }
-          if (!codigo.valido) nextErrors.codigo = codigo.mensaje;
-
-          const nombre = validarNombreProducto(current.nombre);
-          if (!nombre.valido) nextErrors.nombre = nombre.mensaje;
-
-          const descripcion = validarDescripcion(current.descripcion);
-          if (!descripcion.valido) nextErrors.descripcion = descripcion.mensaje;
-
-          const precio = validarPrecio(current.precio);
-          if (!precio.valido) nextErrors.precio = precio.mensaje;
-
-          const stock = validarStock(current.stock);
-          if (!stock.valido) nextErrors.stock = stock.mensaje;
-
-          const stockCritico = validarStockCritico(current.stockCritico);
-          if (!stockCritico.valido) nextErrors.stockCritico = stockCritico.mensaje;
-
-          const categoria = validarCategoria(current.categoria);
-          if (!categoria.valido) nextErrors.categoria = categoria.mensaje;
-
-          return nextErrors;
-        },
-      }
-    );
+  useEffect(() => {
+    reset(valoresBase);
+  }, [reset, valoresBase]);
 
   const stockNumero = Number.parseInt(values.stock, 10);
   const criticoNumero = Number.parseInt(values.stockCritico, 10);
@@ -108,7 +114,10 @@ export const AdminProductForm = () => {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!validateAll()) return;
+    if (!validateAll()) {
+      showToast('Revisa los campos marcados en rojo antes de guardar.', 'danger');
+      return;
+    }
 
     const codigo = values.codigo.trim();
     const resultado = guardarProducto(
@@ -335,7 +344,8 @@ export const AdminProductForm = () => {
 
               {nivelCritico && (
                 <Alert variant="warning" className="mb-0">
-                  Con los valores ingresados, este producto se marcará como <strong>stock crítico</strong>.
+                  Con los valores ingresados, este producto se marcará como{' '}
+                  <strong>stock crítico</strong>.
                 </Alert>
               )}
             </FormSection>

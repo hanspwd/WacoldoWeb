@@ -3,9 +3,12 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import type { Usuario } from '@/types';
 import { validarContrasena, validarCorreo } from '@/utils/validaciones';
 import { ActionBar } from '@/components/ui/ActionGroup';
 import { Alert } from '@/components/ui/Alert';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Field, TextInput } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
@@ -19,7 +22,7 @@ interface LoginValues {
 }
 
 export const Login = () => {
-  const { login } = useAuth();
+  const { login, usuarios, personalAdministrativo } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [alerta, setAlerta] = useState('');
@@ -42,6 +45,13 @@ export const Login = () => {
     }
   );
 
+  const handleAutocompletarCuenta = (cuenta: Usuario) => {
+    setAlerta('');
+    setValue('correo', cuenta.correo);
+    setValue('password', cuenta.password ?? '');
+    showToast(`Credenciales cargadas para ${cuenta.nombre} (${cuenta.tipo}).`, 'info');
+  };
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     setAlerta('');
@@ -58,6 +68,8 @@ export const Login = () => {
     navigate(resultado.tipo === 'Administrador' || resultado.tipo === 'Vendedor' ? '/admin' : '/');
   };
 
+  const clientesRegistrados = usuarios.filter((u) => u.tipo === 'Cliente');
+
   return (
     <div className="page auth-page">
       <div className="container">
@@ -70,13 +82,21 @@ export const Login = () => {
               </span>
               <h1 className="auth-aside__title">Todo lo que compraste, siempre a mano.</h1>
               <p className="auth-aside__text">
-                Inicia sesión para revisar tu carrito, gestionar tus datos y disfrutar de una
-                experiencia de compra más rápida.
+                Inicia sesión para revisar tu carrito, gestionar tus datos o administrar el
+                catálogo y el personal de la tienda en tiempo real.
               </p>
               <ul className="auth-benefits">
-                <li><Icon name="shield" size={18} /> Datos protegidos y compra segura.</li>
-                <li><Icon name="cart" size={18} /> Carrito guardado en tu dispositivo.</li>
-                <li><Icon name="heart" size={18} /> Atención personalizada cuando la necesites.</li>
+                <li>
+                  <Icon name="shield" size={18} /> Roles reactivos para Administradores, Vendedores
+                  y Clientes.
+                </li>
+                <li>
+                  <Icon name="cart" size={18} /> Carrito e inventario sincronizados en tu
+                  dispositivo.
+                </li>
+                <li>
+                  <Icon name="heart" size={18} /> Arquitectura preparada para microservicios.
+                </li>
               </ul>
             </div>
           </div>
@@ -87,7 +107,7 @@ export const Login = () => {
                 <p className="page-header__eyebrow">Acceso</p>
                 <h2 className="auth-card__title">Inicio de sesión</h2>
                 <p className="auth-card__subtitle">
-                  Ingresa con tu correo y contraseña para continuar.
+                  Ingresa con tu correo y contraseña o selecciona una cuenta registrada para probar.
                 </p>
 
                 {alerta && (
@@ -97,7 +117,13 @@ export const Login = () => {
                 )}
 
                 <form onSubmit={handleSubmit} noValidate>
-                  <Field id="correo" label="Correo" error={errors.correo} required>
+                  <Field
+                    id="correo"
+                    label="Correo"
+                    error={errors.correo}
+                    hint="Dominios aceptados: @duoc.cl, @profesor.duoc.cl, @gmail.com"
+                    required
+                  >
                     <TextInput
                       id="correo"
                       name="correo"
@@ -149,8 +175,59 @@ export const Login = () => {
                 </form>
 
                 <Alert variant="info" className="mt-4 mb-0">
-                  <strong>Usuarios de prueba:</strong> admin@duoc.cl / admin123 · vendedor@duoc.cl /
-                  vende123
+                  <div className="d-flex flex-column gap-2">
+                    <div>
+                      <strong>
+                        Personal administrativo activo ({personalAdministrativo.length}):
+                      </strong>{' '}
+                      <span className="small text-secondary">
+                        Haz clic en una cuenta para autocompletar sus credenciales
+                      </span>
+                    </div>
+
+                    <div className="d-flex flex-wrap gap-2">
+                      {personalAdministrativo.map((cuenta) => (
+                        <Button
+                          key={cuenta.correo}
+                          type="button"
+                          size="sm"
+                          variant="soft"
+                          onClick={() => handleAutocompletarCuenta(cuenta)}
+                        >
+                          <Badge
+                            tone={cuenta.tipo === 'Administrador' ? 'primary' : 'accent'}
+                            className="me-1"
+                          >
+                            {cuenta.tipo}
+                          </Badge>
+                          <span>
+                            {cuenta.correo} / {cuenta.password}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+
+                    {clientesRegistrados.length > 0 && (
+                      <div className="pt-1 border-top">
+                        <strong className="small d-block mb-1">
+                          Clientes registrados ({clientesRegistrados.length}):
+                        </strong>
+                        <div className="d-flex flex-wrap gap-2">
+                          {clientesRegistrados.map((cliente) => (
+                            <Button
+                              key={cliente.correo}
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleAutocompletarCuenta(cliente)}
+                            >
+                              {cliente.nombre}: {cliente.correo}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </Alert>
 
                 <p className="auth-card__footer mb-0">
