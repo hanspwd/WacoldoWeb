@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ETIQUETA_ROL } from '@/data';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import type { TipoUsuario, Usuario } from '@/types';
+import type { Usuario } from '@/types';
 import { ActionBar } from '@/components/ui/ActionGroup';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -14,42 +15,35 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { TextInput } from '@/components/ui/Field';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
-type FiltroRol = 'Todos' | 'Staff' | TipoUsuario;
+type FiltroStaff = 'Todos' | 'SuperAdmin' | 'Administrador' | 'Vendedor';
 
 export const AdminUsers = () => {
-  const { user, usuarios, personalAdministrativo, eliminarUsuario, cambiarSesionUsuario } =
-    useAuth();
+  const { user, personalAdministrativo, eliminarUsuario, cambiarSesionUsuario } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [busqueda, setBusqueda] = useState('');
-  const [filtroRol, setFiltroRol] = useState<FiltroRol>('Todos');
+  const [filtroRol, setFiltroRol] = useState<FiltroStaff>('Todos');
   const [pendiente, setPendiente] = useState<Usuario | null>(null);
 
-  usePageTitle('Usuarios · Admin');
+  usePageTitle('Roles y Personal · super-admin');
 
   const filtrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
 
-    return usuarios.filter((usuario) => {
-      const cumpleRol =
-        filtroRol === 'Todos'
-          ? true
-          : filtroRol === 'Staff'
-            ? usuario.tipo === 'Administrador' || usuario.tipo === 'Vendedor'
-            : usuario.tipo === filtroRol;
-
+    return personalAdministrativo.filter((miembro) => {
+      const cumpleRol = filtroRol === 'Todos' ? true : miembro.tipo === filtroRol;
       if (!cumpleRol) return false;
       if (!termino) return true;
 
       return (
-        usuario.nombre.toLowerCase().includes(termino) ||
-        (usuario.apellidos ?? '').toLowerCase().includes(termino) ||
-        usuario.correo.toLowerCase().includes(termino) ||
-        usuario.tipo.toLowerCase().includes(termino) ||
-        (usuario.rut || usuario.run).toLowerCase().includes(termino)
+        miembro.nombre.toLowerCase().includes(termino) ||
+        (miembro.apellidos ?? '').toLowerCase().includes(termino) ||
+        miembro.correo.toLowerCase().includes(termino) ||
+        ETIQUETA_ROL[miembro.tipo].toLowerCase().includes(termino) ||
+        (miembro.rut || miembro.run).toLowerCase().includes(termino)
       );
     });
-  }, [busqueda, filtroRol, usuarios]);
+  }, [busqueda, filtroRol, personalAdministrativo]);
 
   const handleProbarCuenta = (objetivo: Usuario) => {
     const resultado = cambiarSesionUsuario(objetivo.correo);
@@ -58,11 +52,7 @@ export const AdminUsers = () => {
       return;
     }
     showToast(resultado.mensaje, 'info');
-    if (objetivo.tipo === 'Cliente') {
-      navigate('/');
-    } else {
-      navigate('/admin');
-    }
+    navigate('/admin');
   };
 
   const columnas: Array<DataColumn<Usuario>> = [
@@ -73,7 +63,7 @@ export const AdminUsers = () => {
     },
     {
       key: 'nombre',
-      header: 'Usuario',
+      header: 'Funcionario',
       render: (usuario) => {
         const esActual = user?.correo.toLowerCase() === usuario.correo.toLowerCase();
         return (
@@ -89,24 +79,24 @@ export const AdminUsers = () => {
     },
     {
       key: 'tipo',
-      header: 'Rol',
+      header: 'Rol Administrativo',
       render: (usuario) => (
         <Badge
           tone={
-            usuario.tipo === 'Administrador'
-              ? 'primary'
-              : usuario.tipo === 'Vendedor'
-                ? 'accent'
-                : 'neutral'
+            usuario.tipo === 'SuperAdmin'
+              ? 'danger'
+              : usuario.tipo === 'Administrador'
+                ? 'primary'
+                : 'accent'
           }
         >
-          {usuario.tipo}
+          {ETIQUETA_ROL[usuario.tipo]}
         </Badge>
       ),
     },
     {
       key: 'ubicacion',
-      header: 'Ubicación',
+      header: 'Sede / Ubicación',
       render: (usuario) => `${usuario.comuna}, ${usuario.region}`,
     },
     {
@@ -114,6 +104,7 @@ export const AdminUsers = () => {
       header: 'Acciones',
       render: (usuario) => {
         const esActual = user?.correo.toLowerCase() === usuario.correo.toLowerCase();
+        const esSuperRoot = usuario.correo.toLowerCase() === 'superadmin@duoc.cl';
         return (
           <ActionBar
             wrap={false}
@@ -122,7 +113,7 @@ export const AdminUsers = () => {
                 ? [
                     {
                       keyId: 'probar',
-                      label: 'Usar cuenta',
+                      label: 'Probar rol',
                       variant: 'outline' as const,
                       size: 'sm' as const,
                       icon: 'user' as const,
@@ -138,14 +129,18 @@ export const AdminUsers = () => {
                 size: 'sm',
                 icon: 'edit',
               },
-              {
-                keyId: 'eliminar',
-                label: 'Eliminar',
-                variant: 'danger',
-                size: 'sm',
-                icon: 'trash',
-                onClick: () => setPendiente(usuario),
-              },
+              ...(!esSuperRoot
+                ? [
+                    {
+                      keyId: 'eliminar',
+                      label: 'Revocar',
+                      variant: 'danger' as const,
+                      size: 'sm' as const,
+                      icon: 'trash' as const,
+                      onClick: () => setPendiente(usuario),
+                    },
+                  ]
+                : []),
             ]}
           />
         );
@@ -156,50 +151,49 @@ export const AdminUsers = () => {
   const handleEliminar = () => {
     if (!pendiente) return;
     eliminarUsuario(pendiente.correo);
-    showToast(`Usuario "${pendiente.nombre}" eliminado.`, 'info');
+    showToast(`Rol administrativo de "${pendiente.nombre}" revocado.`, 'info');
     setPendiente(null);
   };
 
-  const filtrosDisponibles: Array<{ id: FiltroRol; label: string; count: number }> = [
-    { id: 'Todos', label: 'Todos', count: usuarios.length },
-    { id: 'Staff', label: 'Personal Administrativo', count: personalAdministrativo.length },
+  const filtrosDisponibles: Array<{ id: FiltroStaff; label: string; count: number }> = [
+    { id: 'Todos', label: 'Todo el Personal', count: personalAdministrativo.length },
+    {
+      id: 'SuperAdmin',
+      label: 'super-admin',
+      count: personalAdministrativo.filter((u) => u.tipo === 'SuperAdmin').length,
+    },
     {
       id: 'Administrador',
       label: 'Administradores',
-      count: usuarios.filter((u) => u.tipo === 'Administrador').length,
+      count: personalAdministrativo.filter((u) => u.tipo === 'Administrador').length,
     },
     {
       id: 'Vendedor',
       label: 'Vendedores',
-      count: usuarios.filter((u) => u.tipo === 'Vendedor').length,
-    },
-    {
-      id: 'Cliente',
-      label: 'Clientes',
-      count: usuarios.filter((u) => u.tipo === 'Cliente').length,
+      count: personalAdministrativo.filter((u) => u.tipo === 'Vendedor').length,
     },
   ];
 
   return (
     <>
       <PageHeader
-        eyebrow="Usuarios"
-        title="Gestión de usuarios y personal"
-        description="Administra de forma reactiva las cuentas de administradores, vendedores y clientes."
+        eyebrow="Módulo exclusivo · super-admin"
+        title="Administración de Administradores y Vendedores"
+        description="Como super-admin eres el único autorizado para crear, modificar o revocar roles de Administradores y Vendedores."
         actions={[
           {
-            keyId: 'nuevo-staff',
-            label: 'Nuevo personal admin',
+            keyId: 'nuevo-admin',
+            label: 'Nuevo Administrador',
             to: '/admin/usuario-form?tipo=Administrador',
             variant: 'primary',
             icon: 'plus',
           },
           {
-            keyId: 'nuevo-cliente',
-            label: 'Nuevo cliente',
-            to: '/admin/usuario-form?tipo=Cliente',
+            keyId: 'nuevo-vendedor',
+            label: 'Nuevo Vendedor',
+            to: '/admin/usuario-form?tipo=Vendedor',
             variant: 'outline',
-            icon: 'user',
+            icon: 'users',
           },
         ]}
       />
@@ -226,34 +220,34 @@ export const AdminUsers = () => {
                 id="buscar-usuarios"
                 name="buscar-usuarios"
                 type="search"
-                placeholder="Buscar por RUN, nombre, correo o rol"
+                placeholder="Buscar personal por RUN, nombre, correo o rol"
                 value={busqueda}
                 icon="search"
                 onChange={(event) => setBusqueda(event.target.value)}
               />
             </div>
-            <span className="text-secondary">{filtrados.length} cuentas mostradas</span>
+            <span className="text-secondary">{filtrados.length} funcionarios</span>
           </div>
 
           <DataTable
             columns={columnas}
             rows={filtrados}
             getRowKey={(usuario) => usuario.correo}
-            emptyMessage="No se encontraron usuarios con ese criterio."
-            caption="Listado de usuarios"
+            emptyMessage="No se encontró personal administrativo con ese criterio."
+            caption="Nómina de personal administrativo (super-admin, Administradores y Vendedores)"
           />
         </div>
       </Card>
 
       <ConfirmDialog
         open={Boolean(pendiente)}
-        title="Eliminar usuario"
+        title="Revocar rol administrativo"
         description={
           pendiente
-            ? `¿Seguro que deseas eliminar la cuenta de ${pendiente.nombre} (${pendiente.correo})? Esta acción no se puede deshacer.`
+            ? `¿Seguro que deseas eliminar la cuenta administrativa de ${pendiente.nombre} (${pendiente.correo})? Esta acción no se puede deshacer.`
             : ''
         }
-        confirmLabel="Eliminar usuario"
+        confirmLabel="Revocar acceso"
         onConfirm={handleEliminar}
         onCancel={() => setPendiente(null)}
       />

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Usuario, TipoUsuario } from '@/types';
-import { CLAVE_SESION, CLAVE_USUARIOS } from '@/data';
+import { CLAVE_SESION, CLAVE_USUARIOS, ETIQUETA_ROL } from '@/data';
 import { formatearRut, limpiarRut } from '@/utils/validaciones';
 import { suscribirCambiosStorage } from '@/services/storage';
 import {
@@ -21,7 +21,6 @@ export interface RegistroUsuarioInput {
   password: string;
   telefono?: string;
   fechaNacimiento?: string;
-  tipo?: TipoUsuario;
   region: string;
   comuna: string;
   direccion?: string;
@@ -63,23 +62,22 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 /**
- * Proveedor reactivo de autenticación y gestión de usuarios (`AuthProvider`).
+ * Proveedor reactivo de autenticación y gestión de roles (`AuthProvider`).
  *
- * - Mantiene sincronizado en tiempo real el estado en memoria (`useState`) con `localStorage`
- *   y `sessionStorage` a través de `userService` y eventos reactivos (`suscribirCambiosStorage`).
- * - Soporta el alta, edición, baja y autenticación tanto de Clientes como de Personal Administrativo
- *   (`Administrador` y `Vendedor`), dejando desacoplada la capa de servicios para microservicios REST.
+ * Jerarquía de permisos:
+ * - `SuperAdmin` (`super-admin`): Único rol autorizado para crear, editar y administrar
+ *   roles de personal (`Administrador` y `Vendedor`) y visualizar el detalle completo e interno del sistema.
+ * - `Administrador` y `Vendedor`: Administran el catálogo e inventario de productos (sin crear usuarios ni clientes).
+ * - `Cliente`: Se registra públicamente en `/registro` para comprar en la tienda.
  */
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [usuarios, setUsuarios] = useState<Usuario[]>(() => obtenerUsuariosAlmacenados());
   const [user, setUser] = useState<Usuario | null>(() => obtenerSesionAlmacenada());
 
-  // Sincronización reactiva ante cambios en localStorage/sessionStorage (misma pestaña o multi-pestaña)
   useEffect(() => {
     return suscribirCambiosStorage([CLAVE_USUARIOS, CLAVE_SESION], (clave) => {
       if (clave === CLAVE_USUARIOS) {
-        const actualizados = obtenerUsuariosAlmacenados();
-        setUsuarios(actualizados);
+        setUsuarios(obtenerUsuariosAlmacenados());
       }
       if (clave === CLAVE_SESION) {
         setUser(obtenerSesionAlmacenada());
@@ -90,7 +88,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const personalAdministrativo = useMemo(
     () =>
       usuarios.filter(
-        (item) => item.tipo === 'Administrador' || item.tipo === 'Vendedor'
+        (item) =>
+          item.tipo === 'SuperAdmin' ||
+          item.tipo === 'Administrador' ||
+          item.tipo === 'Vendedor'
       ),
     [usuarios]
   );
@@ -101,7 +102,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const passRaw = password;
       const passTrim = password.trim();
 
-      // Consultamos tanto el estado reactivo actual como el almacenamiento persistido por seguridad
       const fuenteUsuarios =
         usuarios.length > 0 ? usuarios : obtenerUsuariosAlmacenados();
 
@@ -132,63 +132,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [usuarios]
   );
 
-  const register = useCallback(
-    (datos: RegistroUsuarioInput) => {
-      const listaActual = obtenerUsuariosAlmacenados();
-      const emailNorm = datos.correo.trim().toLowerCase();
+  const register = useCallback((datos: RegistroUsuarioInput) => {
+    const listaActual = obtenerUsuariosAlmacenados();
+    const emailNorm = datos.correo.trim().toLowerCase();
 
-      if (listaActual.some((usuario) => usuario.correo.trim().toLowerCase() === emailNorm)) {
-        return { exito: false, campo: 'correo', mensaje: 'El correo ya está registrado.' };
-      }
+    if (listaActual.some((usuario) => usuario.correo.trim().toLowerCase() === emailNorm)) {
+      return { exito: false, campo: 'correo', mensaje: 'El correo ya está registrado.' };
+    }
 
-      const rutLimpio = limpiarRut(datos.rut);
-      if (rutLimpio) {
-        const existeRut = listaActual.some((usuario) => {
-          const usuarioRut = limpiarRut(usuario.rut || usuario.run);
-          return usuarioRut !== '' && usuarioRut === rutLimpio;
-        });
-
-        if (existeRut) {
-          return { exito: false, campo: 'rut', mensaje: 'El RUT ya se encuentra registrado.' };
-        }
-      }
-
-      const tipoCuenta: TipoUsuario = datos.tipo ?? 'Cliente';
-      const nuevoUsuario = normalizarUsuario({
-        run: rutLimpio,
-        rut: formatearRut(datos.rut),
-        nombre: datos.nombre,
-        apellidos: datos.apellidos || '',
-        correo: emailNorm,
-        password: datos.password,
-        telefono: datos.telefono || '',
-        fechaNacimiento: datos.fechaNacimiento || '',
-        tipo: tipoCuenta,
-        region: datos.region,
-        comuna: datos.comuna,
-        direccion: datos.direccion || '',
+    const rutLimpio = limpiarRut(datos.rut);
+    if (rutLimpio) {
+      const existeRut = listaActual.some((usuario) => {
+        const usuarioRut = limpiarRut(usuario.rut || usuario.run);
+        return usuarioRut !== '' && usuarioRut === rutLimpio;
       });
 
-      const nuevaLista = persistirUsuarios([...listaActual, nuevoUsuario]);
-      setUsuarios(nuevaLista);
+      if (existeRut) {
+        return { exito: false, campo: 'rut', mensaje: 'El RUT ya se encuentra registrado.' };
+      }
+    }
 
-      const sesionActiva = persistirSesionUsuario(nuevoUsuario);
-      setUser(sesionActiva);
+    // El registro público en la tienda es exclusivamente para Clientes compradores
+    const nuevoUsuario = normalizarUsuario({
+      run: rutLimpio,
+      rut: formatearRut(datos.rut),
+      nombre: datos.nombre,
+      apellidos: datos.apellidos || '',
+      correo: emailNorm,
+      password: datos.password,
+      telefono: datos.telefono || '',
+      fechaNacimiento: datos.fechaNacimiento || '',
+      tipo: 'Cliente',
+      region: datos.region,
+      comuna: datos.comuna,
+      direccion: datos.direccion || '',
+    });
 
-      void guardarUsuarioMicroservicio(nuevoUsuario, false);
+    const nuevaLista = persistirUsuarios([...listaActual, nuevoUsuario]);
+    setUsuarios(nuevaLista);
 
-      return {
-        exito: true,
-        mensaje:
-          tipoCuenta === 'Cliente'
-            ? 'Registro exitoso. ¡Bienvenido a Wacoldo Store!'
-            : `Cuenta de ${tipoCuenta} registrada y activada con éxito.`,
-        tipo: nuevoUsuario.tipo,
-        usuario: nuevoUsuario,
-      };
-    },
-    []
-  );
+    const sesionActiva = persistirSesionUsuario(nuevoUsuario);
+    setUser(sesionActiva);
+
+    void guardarUsuarioMicroservicio(nuevoUsuario, false);
+
+    return {
+      exito: true,
+      mensaje: 'Registro exitoso. ¡Bienvenido a Wacoldo Store!',
+      tipo: nuevoUsuario.tipo,
+      usuario: nuevoUsuario,
+    };
+  }, []);
 
   const logout = useCallback(() => {
     setUser(null);
@@ -202,12 +196,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       correoOriginal?: string,
       opciones?: { activarSesion?: boolean }
     ): ResultadoGuardarUsuarioAdmin => {
+      // Validación de seguridad: solo el Super-Admin puede crear o modificar roles administrativos
+      if (!user || user.tipo !== 'SuperAdmin') {
+        return {
+          exito: false,
+          mensaje: 'Acceso denegado: solo el super-admin puede crear o modificar roles administrativos.',
+        };
+      }
+
+      // El Super-Admin solo gestiona roles administrativos (Administrador / Vendedor / SuperAdmin), no Clientes
+      const rolObjetivo: TipoUsuario =
+        usuario.tipo === 'Cliente' ? 'Vendedor' : usuario.tipo;
+
       const listaActual = obtenerUsuariosAlmacenados();
-      const usuarioNorm = normalizarUsuario(usuario);
+      const usuarioNorm = normalizarUsuario({ ...usuario, tipo: rolObjetivo });
       const emailNorm = usuarioNorm.correo;
       const originalNorm = correoOriginal?.trim().toLowerCase();
 
-      // Validar unicidad de correo (al crear o si se cambió el correo durante la edición)
       const conflictoCorreo = listaActual.some((item) => {
         const itemEmail = item.correo.trim().toLowerCase();
         if (enEdicion && originalNorm && itemEmail === originalNorm) {
@@ -220,11 +225,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           exito: false,
           campo: 'correo',
-          mensaje: 'El correo ya está registrado por otro usuario.',
+          mensaje: 'El correo ya está asignado a otro miembro del sistema.',
         };
       }
 
-      // Validar unicidad de RUN / RUT
       const rutLimpio = limpiarRut(usuarioNorm.rut || usuarioNorm.run);
       if (rutLimpio) {
         const conflictoRut = listaActual.some((item) => {
@@ -274,7 +278,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const usuarioGuardado =
         persistidos.find((item) => item.correo === emailNorm) ?? usuarioNorm;
 
-      // Si se editó el usuario actualmente en sesión o se solicitó activar su sesión inmediatamente
       if (
         opciones?.activarSesion ||
         (user &&
@@ -287,11 +290,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       void guardarUsuarioMicroservicio(usuarioGuardado, enEdicion);
 
+      const etiqueta = ETIQUETA_ROL[usuarioGuardado.tipo];
+
       return {
         exito: true,
         mensaje: enEdicion
-          ? `Usuario ${usuarioGuardado.nombre} (${usuarioGuardado.tipo}) actualizado con éxito.`
-          : `Usuario ${usuarioGuardado.nombre} (${usuarioGuardado.tipo}) registrado con éxito.`,
+          ? `Rol ${etiqueta} (${usuarioGuardado.nombre}) actualizado con éxito.`
+          : `Personal con rol ${etiqueta} (${usuarioGuardado.nombre}) registrado con éxito.`,
         usuario: usuarioGuardado,
       };
     },
@@ -300,7 +305,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const eliminarUsuario = useCallback(
     (correo: string) => {
+      if (!user || user.tipo !== 'SuperAdmin') return false;
       const emailNorm = correo.trim().toLowerCase();
+      if (emailNorm === 'superadmin@duoc.cl') {
+        return false;
+      }
+
       const listaActual = obtenerUsuariosAlmacenados();
       const filtrados = listaActual.filter(
         (item) => item.correo.trim().toLowerCase() !== emailNorm
@@ -334,7 +344,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return {
       exito: true,
-      mensaje: `Sesión cambiada a ${sesion.nombre} (${sesion.tipo}).`,
+      mensaje: `Sesión cambiada a ${sesion.nombre} (${ETIQUETA_ROL[sesion.tipo]}).`,
       usuario: sesion,
     };
   }, []);

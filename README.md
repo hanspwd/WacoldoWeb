@@ -1,17 +1,28 @@
 # Tienda Web (E-Commerce Wacoldo)
 
-Desarrollo del **Frontend** de una tienda online y su respectivo sistema administrativo, migrado y estructurado con **React 19**, **Vite** y **TypeScript**, con persistencia **100% reactiva** y una capa de servicios desacoplada lista para **Microservicios REST**.
+Desarrollo del **Frontend** de una tienda online y su respectivo sistema administrativo, migrado y estructurado con **React 19**, **Vite** y **TypeScript**, con jerarquía de privilegios liderada por **`super-admin`**, persistencia **100% reactiva** y una capa de servicios desacoplada lista para **Microservicios REST**.
 
-## Novedades de Reactividad y Preparación para Microservicios
+## Jerarquía de Roles, Reactividad y Preparación para Microservicios
 
-1. **Registro y Persistencia Reactiva de Personal Administrativo (`Administrador` / `Vendedor`) y Clientes:**
-   - Al crear o editar usuarios desde el mantenedor administrativo (`/admin/usuario-form`) o desde el formulario público de registro (`/registro`), los cambios se normalizan y persisten **de forma síncrona e inmediata** en `localStorage` (`tienda_usuarios`) y en el estado global de React (`AuthContext`), emitiendo eventos reactivos (`wacoldo:storage-sync` y `storage`) que actualizan todas las vistas en vivo sin recargar la página.
-   - **Panel de Credenciales Reactivo en `/login`:** La vista de inicio de sesión consume en tiempo real la lista de cuentas activas (`personalAdministrativo` y `clientes`) desde `AuthContext`. Cualquier nuevo `Administrador` o `Vendedor` registrado aparece inmediatamente disponible para iniciar sesión o autocompletar sus credenciales con un clic.
-   - **Cambio Rápido de Sesión ("Usar cuenta"):** Desde `/admin/usuarios`, el administrador puede probar el acceso y los permisos de cualquier cuenta recién creada con un solo clic, o activar la casilla *"Iniciar sesión automáticamente con esta cuenta al guardar"* en el formulario de creación.
-   - **Asistente de RUT Chileno (Módulo 11):** Incluye cálculo y sugerencia automática del dígito verificador (`Autocompletar DV`) para agilizar las pruebas de registro cumpliendo estrictamente con la validación Módulo 11.
+1. **Rol Maestro `super-admin` (Administrador de Administradores):**
+   - Cuenta raíz: **`superadmin@duoc.cl`** / **`super123`** (RUT: `99.999.999-9`, etiqueta de rol: `super-admin`).
+   - **Exclusividad en Gestión de Roles Administrativos:** Es el **único** usuario con acceso a `/admin/usuarios` y `/admin/usuario-form` para crear, editar o revocar credenciales de **`Administrador`** y **`Vendedor`**.
+   - **Separación Estricta entre Roles y Clientes:** Desde el panel administrativo **no se crean clientes de compra**; `super-admin` administra exclusivamente roles internos (`Administrador` y `Vendedor`), mientras que los clientes se registran por su propia cuenta en el formulario público (`/registro`).
+   - **Restricción al Resto del Personal (`Administrador` y `Vendedor`):** Se les removieron las funciones de *"Nuevo personal admin"*, creación de usuarios/clientes y acceso al mantenedor de roles. Su alcance se limita estrictamente a la gestión operativa del catálogo e inventario (`/admin` y `/admin/productos`).
+   - **Vista Interna Completa Exclusiva para `super-admin`:** Solo `super-admin` puede visualizar en el Dashboard el detalle interno completo del sistema:
+     - Valorización financiera del inventario y métricas globales de cuentas.
+     - Estado interno de los 5 microservicios (`ms-auth-usuarios`, `ms-usuarios-roles`, `ms-catalogo-inventario`, `ms-carrito-pedidos`, `ms-contacto-mensajes`), modo de operación (`REST` vs `LocalStorage Reactivo`), URLs y timeouts.
+     - Claves activas de persistencia en `localStorage` (`tienda_usuarios`, `tienda_usuario_actual`, `tienda_productos`, `tienda_carrito`, `tienda_mensajes`).
+     - Nómina completa de roles internos con credenciales y cambio rápido de sesión (*"Usar"*).
+     - Auditoría de solo lectura de clientes registrados en la tienda y bandeja de mensajes de contacto.
+
+2. **Persistencia Reactiva en Tiempo Real:**
+   - Al registrar o editar un `Administrador` o `Vendedor` desde `/admin/usuario-form` (como `super-admin`), los cambios se normalizan y persisten **de forma síncrona e inmediata** en `localStorage` (`tienda_usuarios`) y en el estado global de React (`AuthContext`), emitiendo eventos reactivos (`wacoldo:storage-sync` y `storage`) que actualizan todas las vistas en vivo sin recargar la página.
+   - **Panel de Credenciales Reactivo en `/login`:** La vista de inicio de sesión consume en tiempo real la lista de cuentas administrativas activas (`super-admin`, `Administrador` y `Vendedor`) desde `AuthContext` para autocompletar credenciales con un clic.
+   - **Asistente de RUT Chileno (Módulo 11):** Incluye cálculo y sugerencia automática del dígito verificador (`Autocompletar DV`) para agilizar el registro cumpliendo con la validación Módulo 11.
    - **Descuento Reactivo de Stock:** Al confirmar un pedido en `/carrito`, el inventario de `ProductContext` descuenta automáticamente las unidades compradas y actualiza las alertas de *Stock Crítico* en el Dashboard.
 
-2. **Arquitectura Lista para Microservicios (`src/config/microservices.ts` y `src/services/`):**
+3. **Arquitectura Lista para Microservicios (`src/config/microservices.ts` y `src/services/`):**
    - Configuración centralizada de endpoints por dominio mediante variables de entorno (`.env` / `.env.example`):
      - `ms-auth-usuarios` (`VITE_AUTH_MICROSERVICE_URL`)
      - `ms-usuarios-roles` (`VITE_USERS_MICROSERVICE_URL`)
@@ -23,7 +34,7 @@ Desarrollo del **Frontend** de una tienda online y su respectivo sistema adminis
 ## Tecnologías Utilizadas
 
 - **React 19**: Componentes funcionales, hooks (`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`), Context API para estado global reactivo (`AuthContext`, `ProductContext`, `CartContext`, `ToastContext`).
-- **TypeScript**: Tipado estático riguroso para modelos de datos (`Usuario`, `Producto`, `ItemCarrito`, `RespuestaMicroservicio`), validaciones y contratos de servicio.
+- **TypeScript**: Tipado estático riguroso para modelos de datos (`Usuario`, `TipoUsuario`, `Producto`, `ItemCarrito`, `RespuestaMicroservicio`), validaciones y contratos de servicio.
 - **Vite 8**: Servidor de desarrollo con Hot Module Replacement (HMR) y empaquetador de producción con *code-splitting* (`React.lazy` + `Suspense`).
 - **React Router DOM 7**: Enrutamiento declarativo para vistas públicas, navegación protegida por rol (`ProtectedRoute`) y subrutas administrativas con `<Outlet />`.
 - **Bootstrap 5 & CSS Modular**: Sistema de diseño propio en `src/styles/` (`theme.css`, `base.css`, `layout.css`, `components.css`, `pages.css`, `admin.css`) y componentes UI bajo el patrón **Composite** (`ActionGroup`, `ActionBar`).
@@ -47,7 +58,7 @@ Desarrollo del **Frontend** de una tienda online y su respectivo sistema adminis
     │   └── index.ts                  # Interfaces de dominio y contratos de respuesta
     ├── data/
     │   ├── index.ts                  # Punto de exportación de datos semilla
-    │   ├── users.ts                  # Semilla inicial de usuarios y tipos de rol
+    │   ├── users.ts                  # Semilla inicial de usuarios (incluye super-admin) y tipos de rol
     │   ├── products.ts               # Semilla inicial de catálogo y categorías
     │   ├── coupons.ts                # Cupones de descuento disponibles
     │   ├── blogs.ts                  # Artículos del blog
@@ -67,7 +78,7 @@ Desarrollo del **Frontend** de una tienda online y su respectivo sistema adminis
     │   ├── useForm.ts                # Hook reactivo de formularios con referencia síncrona y foco automático en errores
     │   └── usePageTitle.ts           # Actualización dinámica del título del documento
     ├── context/
-    │   ├── AuthContext.tsx           # Estado global reactivo de sesión, login, registro y mantenedor de personal/usuarios
+    │   ├── AuthContext.tsx           # Estado global reactivo de sesión y control de permisos exclusivos de super-admin
     │   ├── ProductContext.tsx        # Estado global reactivo de productos y descuento de stock
     │   ├── CartContext.tsx           # Estado global de carrito, cupones y totales
     │   └── ToastContext.tsx          # Sistema de notificaciones flotantes
@@ -86,37 +97,40 @@ Desarrollo del **Frontend** de una tienda online y su respectivo sistema adminis
         ├── Products.tsx              # Catálogo con filtro dinámico por categoría y búsqueda
         ├── ProductDetail.tsx         # Ficha de producto, selector de cantidad y relacionados
         ├── Cart.tsx                  # Carrito de compras, cupones y confirmación con descuento de stock
-        ├── Login.tsx                 # Inicio de sesión con panel reactivo de cuentas administrativas y clientes
-        ├── Register.tsx              # Registro reactivo de clientes y personal administrativo con validador RUT
+        ├── Login.tsx                 # Inicio de sesión con panel reactivo de roles administrativos
+        ├── Register.tsx              # Registro público exclusivo para clientes de la tienda
         ├── About.tsx                 # Información de la empresa y equipo
         ├── Blogs.tsx                 # Lista de casos y noticias
         ├── BlogDetail.tsx            # Detalle de artículos
         ├── Contact.tsx               # Formulario de contacto sincronizado con el Dashboard
         └── admin/
-            ├── Dashboard.tsx         # Estadísticas en vivo, nómina de personal administrativo, mensajes y stock crítico
+            ├── Dashboard.tsx         # Vista operativa de catálogo + panel interno completo exclusivo para super-admin
             ├── AdminProducts.tsx     # Mantenedor de productos con alerta de stock crítico
             ├── AdminProductForm.tsx  # Formulario de creación/edición de productos
-            ├── AdminUsers.tsx        # Mantenedor de usuarios con filtros por rol y botón "Usar cuenta"
-            └── AdminUserForm.tsx     # Formulario de creación/edición de personal administrativo y clientes
+            ├── AdminUsers.tsx        # Mantenedor de roles (Administrador / Vendedor) exclusivo para super-admin
+            └── AdminUserForm.tsx     # Formulario de asignación de roles administrativos exclusivo para super-admin
 ```
 
-## Reglas de Negocio y Validaciones (TypeScript)
+## Jerarquía de Roles y Permisos
 
-- **Identidad (RUT / RUN chileno):** Validación completa según el algoritmo Módulo 11 para el cálculo del dígito verificador (`0-9` y `K`). Admite formatos con puntos y guion (`12.345.678-5`), con guion (`12345678-5`) y continuos (`123456785`), con autoformateo al salir del campo (`blur`), botón de autocompletado de dígito verificador (`Autocompletar DV`) y validación de unicidad.
-- **Correos Electrónicos:** Requeridos, máx. 100 caracteres y solo dominios institucionales/comerciales permitidos: `@duoc.cl`, `@profesor.duoc.cl` y `@gmail.com`.
-- **Contraseñas:** Requeridas, entre 4 y 10 caracteres, con confirmación coincidente.
-- **Productos:** Código mín. 3, nombre máx. 100, descripción opcional máx. 500, precio positivo con decimales (`0 = Gratis`), stock entero positivo y alerta dinámica de *Stock Crítico*.
-- **Usuarios y Personal Administrativo:** Nombre máx. 50, apellidos máx. 100, dirección máx. 300, rol (`Administrador` / `Vendedor` / `Cliente`) y selectores dinámicos de Región y Comuna.
-- **Roles:**
-  - `Administrador`: Acceso total (Dashboard, Productos y Usuarios).
-  - `Vendedor`: Acceso administrativo comercial (Dashboard y Productos).
-  - `Cliente`: Acceso a la tienda pública.
+- **`super-admin` (`SuperAdmin`):**
+  - Único rol autorizado para crear, editar y eliminar cuentas de **`Administrador`** y **`Vendedor`** (`/admin/usuarios` y `/admin/usuario-form`).
+  - No crea usuarios de compra (`Cliente`), manteniendo la separación de responsabilidades.
+  - Único rol con visibilidad del **detalle interno completo del sistema** en `/admin` (arquitectura de microservicios, claves de `localStorage`, valorización financiera del inventario, nómina completa con claves internas, auditoría de clientes y mensajes).
+- **`Administrador`:**
+  - Acceso operativo al Dashboard de catálogo (`/admin`) y al mantenedor de productos (`/admin/productos`, `/admin/producto-form`).
+  - **Sin acceso** a creación de personal administrativo, gestión de roles ni detalles internos del sistema.
+- **`Vendedor`:**
+  - Acceso operativo al Dashboard de catálogo (`/admin`) y al mantenedor de productos (`/admin/productos`, `/admin/producto-form`).
+  - **Sin acceso** a creación de personal administrativo, gestión de roles ni detalles internos del sistema.
+- **`Cliente`:**
+  - Acceso a la tienda pública y compras en `/carrito`. Se registra únicamente desde `/registro`.
 
-## Cuentas Semilla Iniciales (y Creación Reactiva)
+## Cuentas Semilla Iniciales
 
+- **Super-Admin (Administrador de Administradores):** `superadmin@duoc.cl` / `super123`
 - **Administrador base:** `admin@duoc.cl` / `admin123`
 - **Vendedor base:** `vendedor@duoc.cl` / `vende123`
-- **Nuevas cuentas administrativas o clientes:** Cualquier cuenta registrada en `/registro` o en `/admin/usuario-form` queda persistida de inmediato en `localStorage` (`tienda_usuarios`) y aparece automáticamente listada en el panel de acceso rápido de `/login` y en el Dashboard administrativo.
 
 ## Cómo Ejecutar el Proyecto
 

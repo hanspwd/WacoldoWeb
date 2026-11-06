@@ -22,7 +22,10 @@ export const Navbar = () => {
     navigate('/');
   };
 
-  const esStaff = user?.tipo === 'Administrador' || user?.tipo === 'Vendedor';
+  const esStaff =
+    user?.tipo === 'SuperAdmin' ||
+    user?.tipo === 'Administrador' ||
+    user?.tipo === 'Vendedor';
 
   return (
     <header className="site-header">
@@ -63,7 +66,10 @@ export const Navbar = () => {
             </Button>
           </div>
 
-          <div className={cn('collapse navbar-collapse order-lg-2', open && 'show')} id="menu-principal">
+          <div
+            className={cn('collapse navbar-collapse order-lg-2', open && 'show')}
+            id="menu-principal"
+          >
             <ul className="navbar-nav site-nav mx-lg-auto">
               {PUBLIC_NAV_ITEMS.map((item) => (
                 <li className="nav-item" key={item.to}>

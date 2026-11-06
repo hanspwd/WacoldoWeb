@@ -1,5 +1,6 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { ADMIN_NAV_ITEMS } from '@/config/navigation';
+import { ETIQUETA_ROL } from '@/data';
 import { useAuth } from '@/context/AuthContext';
 import { ActionBar } from '@/components/ui/ActionGroup';
 import type { ActionNode } from '@/components/ui/ActionGroup';
@@ -94,7 +95,7 @@ export const AdminSidebar = ({ open, onClose }: AdminSidebarProps) => {
             </span>
             <div>
               <p className="admin-user__name">{user.nombre}</p>
-              <p className="admin-user__role">{user.tipo}</p>
+              <p className="admin-user__role">{ETIQUETA_ROL[user.tipo]}</p>
             </div>
           </div>
         )}

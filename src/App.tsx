@@ -22,24 +22,6 @@ import { PublicLayout } from '@/layouts/PublicLayout';
 import { Home } from '@/pages/Home';
 import { Products } from '@/pages/Products';
 
-
-/* Archivo original (ej. ProductDetail.jsx)
-export const ProductDetail = () => { ... } // Exportación nombrada, NO default
-
-React.lazy no sabe cómo leerlo directamente porque espera que el archivo tenga un export default.
-Para solucionarlo se utilizo un "truco" de conversión sobre la marcha: 
-
-1. import('...'): Carga el archivo de forma asíncrona y devuelve una Promesa con todos los elementos exportados dentro
-de un objeto module.
-
-2. .then((module) => ... ): Toma ese objeto module (que contiene { ProductDetail: Componente }).
-
-3. ({ default: module.ProductDetail }): Mapea manualmente tu exportación nombrada al formato que React.lazy necesita -> Se hace pasar por default.
-
-En lugar de descargar toda la aplicación junta al principio, el navegador solo descargará
-el archivo de la página web (por ejemplo, el Dashboard de administrador) únicamente cuando el usuario visite esa ruta específica.
-*/
-
 const ProductDetail = lazy(() =>
   import('@/pages/ProductDetail').then((module) => ({ default: module.ProductDetail }))
 );
@@ -79,38 +61,16 @@ const AdminUserForm = lazy(() =>
 );
 
 export const App = () => (
-
-
-  // Contenedor principal que habilita la navegacion interna, para
-  // evitar que la pagina se recargue por completo cuando cambiamos de seccion, etc.
-  <BrowserRouter> 
-
-    {/* El orden de los Providers es estricto: AuthProvider va primero porque el carrito y las rutas protegidas dependen de la sesión del usuario.*/}
-    <AuthProvider> {/* Se encarga de manejar la sesion de los usuarios */}
-
-      {/* Administra el catálogo de productos, filtros, categorías y la lectura/obtención de datos*/}
+  <BrowserRouter>
+    <AuthProvider>
       <ProductProvider>
-
-        {/*  Controla el carrito de compras (agregar productos, calcular el total de la compra, vaciar el carrito) */}
         <CartProvider>
-
-          {/* Sistema encargado de gestionar alertas visuales flotantes (notificaciones de éxito, errores o advertencias). */}
           <ToastProvider>
-
-            {/* Etiqueta invisible que sirve para agrupar la navegacion, etc.
-            Evitando agregar etiquetas divs innecesarias al diseño html final.
-            
-            OSEA ES COM UN DIV PERO NO.*/}
             <Fragment>
               <ScrollToTop />
               <Suspense fallback={<PageLoader />}>
-
-
-                {/* Agrupador de rutas. */}
                 <Routes>
-
                   <Route element={<PublicLayout />}>
-                  {/* Rutas principales */}
                     <Route path="/" element={<Home />} />
                     <Route path="/productos" element={<Products />} />
                     <Route path="/producto/:codigo" element={<ProductDetail />} />
@@ -123,28 +83,27 @@ export const App = () => (
                     <Route path="/contacto" element={<Contact />} />
                   </Route>
 
-                  {/*Anidación de layout y roles: /admin exige rol Administrador o Vendedor. 
-                    Las rutas internas (/usuarios) elevan el nivel de seguridad exigiendo exclusivamente 'Administrador'.*/}
-                  
-                  {/* A futuro quiza se necesita llevar esto al backend para que el acceso sea una manera mucho mas estricta. */}
+                  {/* Anidación de layout y roles:
+                      - /admin permite acceso al panel a SuperAdmin, Administrador y Vendedor.
+                      - Las rutas de gestión de roles administrativos (/admin/usuarios y /admin/usuario-form)
+                        están restringidas exclusivamente a 'SuperAdmin' (super-admin). */}
                   <Route
                     path="/admin"
                     element={
-                      <ProtectedRoute rolesPermitidos={['Administrador', 'Vendedor'] /* Solo a estos dos roles se les carga el layout de admin (dashboard admin) */}>
+                      <ProtectedRoute
+                        rolesPermitidos={['SuperAdmin', 'Administrador', 'Vendedor']}
+                      >
                         <AdminLayout />
                       </ProtectedRoute>
                     }
                   >
-
-                    {/* Aqui estando ya dentro del dashboard cargamos las rutas 
-                    para dar de alta baja o modificar usuarios y lo mismo para productos e inventario.*/}
                     <Route index element={<Dashboard />} />
                     <Route path="productos" element={<AdminProducts />} />
                     <Route path="producto-form" element={<AdminProductForm />} />
                     <Route
                       path="usuarios"
                       element={
-                        <ProtectedRoute rolesPermitidos={['Administrador']}>
+                        <ProtectedRoute rolesPermitidos={['SuperAdmin']}>
                           <AdminUsers />
                         </ProtectedRoute>
                       }
@@ -152,7 +111,7 @@ export const App = () => (
                     <Route
                       path="usuario-form"
                       element={
-                        <ProtectedRoute rolesPermitidos={['Administrador']}>
+                        <ProtectedRoute rolesPermitidos={['SuperAdmin']}>
                           <AdminUserForm />
                         </ProtectedRoute>
                       }

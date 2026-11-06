@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import type { TipoUsuario, Usuario } from '@/types';
-import { TIPOS_USUARIO } from '@/data';
+import { ETIQUETA_ROL, ROLES_PERSONAL_ADMIN } from '@/data';
 import {
   autocompletarRutValido,
   formatearRut,
@@ -48,11 +48,13 @@ interface UserFormValues {
 }
 
 const DESCRIPCION_ROL: Record<TipoUsuario, string> = {
+  SuperAdmin:
+    'Administrador de administradores (super-admin): único rol con control de creación de roles administrativos y vista interna completa del sistema.',
   Administrador:
-    'Acceso total al sistema: Dashboard, mantenedor de Productos y gestión completa de Usuarios.',
+    'Administrador operativo: acceso al Dashboard de gestión y control completo del catálogo e inventario de productos.',
   Vendedor:
-    'Personal administrativo comercial: acceso al Dashboard y gestión del catálogo e inventario de Productos.',
-  Cliente: 'Acceso a la tienda pública, carrito de compras y cupones de descuento.',
+    'Personal comercial: acceso al Dashboard operativo y consulta/gestión de productos e inventario.',
+  Cliente: 'Cuenta de cliente de la tienda pública.',
 };
 
 export const AdminUserForm = () => {
@@ -67,19 +69,28 @@ export const AdminUserForm = () => {
   const enEdicion = Boolean(correoParam);
 
   const tipoInicial: TipoUsuario =
-    tipoParam && TIPOS_USUARIO.includes(tipoParam) ? tipoParam : 'Administrador';
+    tipoParam && ROLES_PERSONAL_ADMIN.includes(tipoParam) ? tipoParam : 'Administrador';
 
   const usuarioOriginal = useMemo(
     () =>
       correoParam
         ? usuarios.find(
-            (usuario) => usuario.correo.trim().toLowerCase() === correoParam.trim().toLowerCase()
+            (usuario) =>
+              usuario.correo.trim().toLowerCase() === correoParam.trim().toLowerCase() &&
+              usuario.tipo !== 'Cliente'
           ) ?? null
         : null,
     [correoParam, usuarios]
   );
 
-  usePageTitle(enEdicion ? 'Editar usuario' : 'Nuevo usuario');
+  usePageTitle(enEdicion ? 'Editar rol administrativo' : 'Nuevo rol administrativo');
+
+  const opcionesRol = useMemo<TipoUsuario[]>(() => {
+    if (enEdicion && usuarioOriginal?.tipo === 'SuperAdmin') {
+      return ['SuperAdmin', ...ROLES_PERSONAL_ADMIN];
+    }
+    return ROLES_PERSONAL_ADMIN;
+  }, [enEdicion, usuarioOriginal]);
 
   const valoresBase = useMemo<UserFormValues>(
     () => ({
@@ -94,7 +105,7 @@ export const AdminUserForm = () => {
       tipo: usuarioOriginal?.tipo ?? tipoInicial,
       region: usuarioOriginal?.region || 'Metropolitana de Santiago',
       comuna: usuarioOriginal?.comuna || 'Santiago',
-      direccion: usuarioOriginal?.direccion ?? '',
+      direccion: usuarioOriginal?.direccion || 'Casa matriz',
     }),
     [tipoInicial, usuarioOriginal]
   );
@@ -176,7 +187,6 @@ export const AdminUserForm = () => {
       },
     });
 
-  // Sincroniza el formulario si cambian los parámetros de URL (?correo= o ?tipo=)
   useEffect(() => {
     reset(valoresBase);
   }, [reset, valoresBase]);
@@ -215,7 +225,12 @@ export const AdminUserForm = () => {
 
     const rutFormateado = formatearRut(values.run);
     const runLimpio = limpiarRut(values.run);
-    const rolSeleccionado = (values.tipo as TipoUsuario) || 'Cliente';
+    const rolSeleccionado: TipoUsuario =
+      values.tipo === 'SuperAdmin' ||
+      values.tipo === 'Administrador' ||
+      values.tipo === 'Vendedor'
+        ? values.tipo
+        : 'Administrador';
 
     const payload: Usuario = {
       run: runLimpio,
@@ -229,9 +244,7 @@ export const AdminUserForm = () => {
       tipo: rolSeleccionado,
       region: values.region,
       comuna: values.comuna,
-      direccion:
-        values.direccion.trim() ||
-        (rolSeleccionado !== 'Cliente' ? 'Casa matriz' : 'Sin dirección especificada'),
+      direccion: values.direccion.trim() || 'Casa matriz',
     };
 
     const resultado = guardarUsuarioAdmin(payload, enEdicion, correoParam || undefined, {
@@ -253,14 +266,14 @@ export const AdminUserForm = () => {
     return (
       <EmptyState
         icon="search"
-        title="Usuario no encontrado"
-        description="El correo indicado no corresponde a ningún usuario registrado."
+        title="Miembro administrativo no encontrado"
+        description="El correo indicado no corresponde a ningún Administrador o Vendedor registrado."
         action={
           <ActionBar
             nodes={[
               {
                 keyId: 'volver',
-                label: 'Volver a usuarios',
+                label: 'Volver a roles y personal',
                 to: '/admin/usuarios',
                 variant: 'primary',
                 icon: 'arrow-left',
@@ -272,22 +285,27 @@ export const AdminUserForm = () => {
     );
   }
 
-  const tipoSeleccionado = (values.tipo as TipoUsuario) || 'Cliente';
+  const tipoSeleccionado: TipoUsuario =
+    values.tipo === 'SuperAdmin' ||
+    values.tipo === 'Administrador' ||
+    values.tipo === 'Vendedor'
+      ? values.tipo
+      : 'Administrador';
 
   return (
     <>
       <PageHeader
-        eyebrow="Usuarios y Personal"
-        title={enEdicion ? 'Editar usuario' : 'Registrar usuario / personal'}
+        eyebrow="Control Exclusivo · super-admin"
+        title={enEdicion ? 'Editar rol administrativo' : 'Asignar nuevo rol administrativo'}
         description={
           enEdicion
-            ? 'Actualiza los datos o el rol del usuario. Si dejas la contraseña en blanco, se mantendrá la actual.'
-            : 'Registra personal administrativo (Administrador o Vendedor) o cuentas de Cliente con persistencia reactiva inmediata.'
+            ? 'Modifica las credenciales o el rol del personal administrativo (Administrador / Vendedor).'
+            : 'Como super-admin, aquí puedes dar de alta exclusivamente roles administrativos (Administradores y Vendedores).'
         }
         actions={[
           {
             keyId: 'volver',
-            label: 'Volver a usuarios',
+            label: 'Volver a roles y personal',
             to: '/admin/usuarios',
             variant: 'outline',
             icon: 'arrow-left',
@@ -299,17 +317,21 @@ export const AdminUserForm = () => {
         <div className="card-body">
           <form onSubmit={handleSubmit} noValidate>
             <FormSection
-              title="Rol y permisos en el sistema"
-              description="Selecciona el perfil que tendrá la cuenta dentro de la plataforma."
+              title="Rol administrativo a otorgar"
+              description="Define si este miembro operará como Administrador o como Vendedor."
             >
               <FormGrid>
                 <FormCol span={6}>
-                  <Field id="tipo" label="Tipo de usuario (Rol)" required>
+                  <Field id="tipo" label="Rol del personal" required>
                     <Select
                       id="tipo"
                       name="tipo"
                       value={values.tipo}
-                      options={TIPOS_USUARIO.map((tipo) => ({ value: tipo, label: tipo }))}
+                      disabled={enEdicion && usuarioOriginal?.tipo === 'SuperAdmin'}
+                      options={opcionesRol.map((tipo) => ({
+                        value: tipo,
+                        label: ETIQUETA_ROL[tipo],
+                      }))}
                       onChange={(event) => setValue('tipo', event.target.value)}
                     />
                   </Field>
@@ -318,17 +340,17 @@ export const AdminUserForm = () => {
                 <FormCol span={6}>
                   <div className="p-3 rounded-3 border bg-light h-100 d-flex flex-column justify-content-center">
                     <div className="d-flex align-items-center gap-2 mb-1">
-                      <span className="small text-secondary fw-semibold">Perfil activo:</span>
+                      <span className="small text-secondary fw-semibold">Alcance del rol:</span>
                       <Badge
                         tone={
-                          tipoSeleccionado === 'Administrador'
-                            ? 'primary'
-                            : tipoSeleccionado === 'Vendedor'
-                              ? 'accent'
-                              : 'neutral'
+                          tipoSeleccionado === 'SuperAdmin'
+                            ? 'danger'
+                            : tipoSeleccionado === 'Administrador'
+                              ? 'primary'
+                              : 'accent'
                         }
                       >
-                        {tipoSeleccionado}
+                        {ETIQUETA_ROL[tipoSeleccionado]}
                       </Badge>
                     </div>
                     <p className="small text-secondary mb-0">
@@ -340,8 +362,8 @@ export const AdminUserForm = () => {
             </FormSection>
 
             <FormSection
-              title="Datos personales"
-              description="Información de identificación y contacto del usuario."
+              title="Identificación del funcionario"
+              description="Datos del miembro del equipo administrativo."
             >
               <FormGrid>
                 <FormCol span={6}>
@@ -454,8 +476,8 @@ export const AdminUserForm = () => {
             </FormSection>
 
             <FormSection
-              title="Credenciales de acceso"
-              description="Correo institucional/comercial y contraseña con los que iniciará sesión."
+              title="Credenciales corporativas"
+              description="Correo y contraseña con los que ingresará al panel administrativo."
             >
               <FormGrid>
                 <FormCol span={12}>
@@ -472,7 +494,8 @@ export const AdminUserForm = () => {
                       type="email"
                       value={values.correo}
                       maxLength={100}
-                      placeholder="usuario@duoc.cl"
+                      disabled={enEdicion && usuarioOriginal?.correo === 'superadmin@duoc.cl'}
+                      placeholder="admin.sucursal@duoc.cl"
                       invalid={Boolean(errors.correo)}
                       onChange={(event) => setValue('correo', event.target.value)}
                       onBlur={() => validateField('correo')}
@@ -528,7 +551,7 @@ export const AdminUserForm = () => {
               </FormGrid>
             </FormSection>
 
-            <FormSection title="Ubicación" description="Dirección y zona asociada al usuario.">
+            <FormSection title="Sede / Ubicación" description="Sucursal o dirección asignada.">
               <FormGrid>
                 <RegionComunaFields
                   region={values.region}
@@ -547,16 +570,16 @@ export const AdminUserForm = () => {
                 <FormCol span={12}>
                   <Field
                     id="direccion"
-                    label="Dirección"
+                    label="Sucursal / Dirección"
                     error={errors.direccion}
-                    hint="Opcional para personal administrativo (por defecto Casa matriz)."
+                    hint="Por defecto: Casa matriz."
                   >
                     <TextInput
                       id="direccion"
                       name="direccion"
                       value={values.direccion}
                       maxLength={300}
-                      placeholder="Ej: Av. Vicuña Mackenna 4917 / Casa matriz"
+                      placeholder="Casa matriz"
                       invalid={Boolean(errors.direccion)}
                       onChange={(event) => setValue('direccion', event.target.value)}
                       onBlur={() => validateField('direccion')}
@@ -575,15 +598,17 @@ export const AdminUserForm = () => {
                     onChange={(event) => setActivarSesionAlGuardar(event.target.checked)}
                   />
                   <label htmlFor="activar-sesion-guardar" className="form-check-label small">
-                    Iniciar sesión automáticamente con esta cuenta al guardar (ideal para probar el
-                    nuevo usuario de inmediato).
+                    Cambiar inmediatamente a la sesión de este {ETIQUETA_ROL[tipoSeleccionado]} al
+                    guardar (para verificar sus permisos en vivo).
                   </label>
                 </div>
               )}
             </FormSection>
 
             <FormActions
-              submitLabel={enEdicion ? 'Guardar cambios' : `Registrar ${tipoSeleccionado}`}
+              submitLabel={
+                enEdicion ? 'Guardar cambios' : `Registrar ${ETIQUETA_ROL[tipoSeleccionado]}`
+              }
               cancelTo="/admin/usuarios"
               cancelLabel="Volver"
             />

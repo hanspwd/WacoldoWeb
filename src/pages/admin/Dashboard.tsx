@@ -1,4 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MICROSERVICES_CONFIG } from '@/config/microservices';
+import {
+  CLAVE_CARRITO,
+  CLAVE_CATALOGO,
+  CLAVE_MENSAJES,
+  CLAVE_SESION,
+  CLAVE_USUARIOS,
+  ETIQUETA_ROL,
+} from '@/data';
 import { useAuth } from '@/context/AuthContext';
 import { useProducts } from '@/context/ProductContext';
 import { obtenerMensajes, suscribirMensajes } from '@/services/messages';
@@ -36,8 +45,33 @@ export const Dashboard = () => {
       ),
     [productos]
   );
-  const esAdmin = user?.tipo === 'Administrador';
-  const totalClientes = usuarios.length - personalAdministrativo.length;
+
+  const agotados = useMemo(
+    () => productos.filter((producto) => producto.stock === 0),
+    [productos]
+  );
+
+  const valorTotalInventario = useMemo(
+    () =>
+      productos.reduce(
+        (acumulado, producto) => acumulado + producto.precio * producto.stock,
+        0
+      ),
+    [productos]
+  );
+
+  const unidadesTotalesStock = useMemo(
+    () => productos.reduce((acumulado, producto) => acumulado + producto.stock, 0),
+    [productos]
+  );
+
+  // Exclusivamente el SuperAdmin ("super-admin") puede crear/administrar roles y ver el detalle interno completo
+  const esSuperAdmin = user?.tipo === 'SuperAdmin';
+  const totalAdministradores = personalAdministrativo.filter(
+    (u) => u.tipo === 'Administrador'
+  ).length;
+  const totalVendedores = personalAdministrativo.filter((u) => u.tipo === 'Vendedor').length;
+  const clientesTienda = usuarios.filter((u) => u.tipo === 'Cliente');
 
   const columnas: Array<DataColumn<Producto>> = [
     { key: 'codigo', header: 'Código', render: (producto) => <strong>{producto.codigo}</strong> },
@@ -84,9 +118,13 @@ export const Dashboard = () => {
   return (
     <>
       <PageHeader
-        eyebrow="Dashboard"
+        eyebrow={esSuperAdmin ? 'Consola Maestra · super-admin' : 'Dashboard Operativo'}
         title={`Hola, ${user?.nombre ?? 'equipo'}`}
-        description="Este es el resumen reactivo de tu tienda. Revisa el estado del catálogo, el personal administrativo y las tareas más frecuentes."
+        description={
+          esSuperAdmin
+            ? 'Tienes visibilidad total e interna del sistema, microservicios, inventario y control exclusivo sobre Administradores y Vendedores.'
+            : 'Resumen operativo del catálogo e inventario de productos de la tienda.'
+        }
         actions={[
           {
             keyId: 'nuevo',
@@ -95,14 +133,21 @@ export const Dashboard = () => {
             variant: 'primary',
             icon: 'plus',
           },
-          ...(esAdmin
+          ...(esSuperAdmin
             ? [
                 {
-                  keyId: 'nuevo-staff',
-                  label: 'Nuevo personal admin',
+                  keyId: 'nuevo-admin',
+                  label: 'Nuevo Administrador',
                   to: '/admin/usuario-form?tipo=Administrador',
                   variant: 'soft' as const,
                   icon: 'users' as const,
+                },
+                {
+                  keyId: 'nuevo-vendedor',
+                  label: 'Nuevo Vendedor',
+                  to: '/admin/usuario-form?tipo=Vendedor',
+                  variant: 'outline' as const,
+                  icon: 'user' as const,
                 },
               ]
             : []),
@@ -118,7 +163,13 @@ export const Dashboard = () => {
       />
 
       <section className="stats-grid" aria-label="Resumen de la tienda">
-        <StatCard label="Productos" value={productos.length} icon="box" tone="primary" />
+        <StatCard
+          label="Productos"
+          value={productos.length}
+          icon="box"
+          tone="primary"
+          hint={`${unidadesTotalesStock} unidades en bodega`}
+        />
         <StatCard
           label="Stock crítico"
           value={criticos.length}
@@ -126,20 +177,24 @@ export const Dashboard = () => {
           tone="warning"
           hint={criticos.length > 0 ? 'Requieren reposición' : 'Todo bajo control'}
         />
-        <StatCard
-          label="Usuarios"
-          value={usuarios.length}
-          icon="users"
-          tone="success"
-          hint={`${personalAdministrativo.length} staff · ${totalClientes} clientes`}
-        />
-        <StatCard
-          label="Mensajes"
-          value={mensajes.length}
-          icon="mail"
-          tone="danger"
-          hint="Recibidos por contacto"
-        />
+        {esSuperAdmin && (
+          <>
+            <StatCard
+              label="Personal Admin"
+              value={personalAdministrativo.length}
+              icon="users"
+              tone="success"
+              hint={`1 super-admin · ${totalAdministradores} admin · ${totalVendedores} vend.`}
+            />
+            <StatCard
+              label="Mensajes internos"
+              value={mensajes.length}
+              icon="mail"
+              tone="danger"
+              hint={`${clientesTienda.length} clientes registrados en tienda`}
+            />
+          </>
+        )}
       </section>
 
       <div className="row g-4">
@@ -148,7 +203,11 @@ export const Dashboard = () => {
             <div className="card-body">
               <SectionHeader
                 title="Accesos directos"
-                description="Las acciones más usadas del panel."
+                description={
+                  esSuperAdmin
+                    ? 'Gestión de inventario y administración exclusiva de roles del sistema.'
+                    : 'Acciones disponibles para tu rol operativo.'
+                }
               />
               <ActionBar
                 nodes={[
@@ -166,18 +225,25 @@ export const Dashboard = () => {
                     variant: 'soft',
                     icon: 'box',
                   },
-                  ...(esAdmin
+                  ...(esSuperAdmin
                     ? [
                         {
-                          keyId: 'nuevo-usuario',
-                          label: 'Registrar personal / usuario',
+                          keyId: 'nuevo-admin',
+                          label: 'Crear Administrador',
                           to: '/admin/usuario-form?tipo=Administrador',
                           variant: 'outline' as const,
                           icon: 'user' as const,
                         },
                         {
+                          keyId: 'nuevo-vendedor',
+                          label: 'Crear Vendedor',
+                          to: '/admin/usuario-form?tipo=Vendedor',
+                          variant: 'outline' as const,
+                          icon: 'user' as const,
+                        },
+                        {
                           keyId: 'usuarios',
-                          label: 'Gestionar usuarios',
+                          label: 'Administrar Roles y Personal',
                           to: '/admin/usuarios',
                           variant: 'outline' as const,
                           icon: 'users' as const,
@@ -189,58 +255,187 @@ export const Dashboard = () => {
             </div>
           </Card>
 
-          {esAdmin && (
-            <Card className="mt-4">
-              <div className="card-body">
-                <SectionHeader
-                  title={`Personal administrativo activo (${personalAdministrativo.length})`}
-                  description="Cuentas con rol Administrador o Vendedor habilitadas en el sistema."
-                />
-                <ul className="message-list">
-                  {personalAdministrativo.map((miembro) => (
-                    <li key={miembro.correo}>
-                      <div className="d-flex align-items-center justify-content-between gap-2">
-                        <div>
-                          <strong>{`${miembro.nombre} ${miembro.apellidos || ''}`.trim()}</strong>{' '}
-                          <span>({miembro.correo})</span>
-                        </div>
-                        <Badge tone={miembro.tipo === 'Administrador' ? 'primary' : 'accent'}>
-                          {miembro.tipo}
-                        </Badge>
+          {esSuperAdmin && (
+            <>
+              <Card className="mt-4">
+                <div className="card-body">
+                  <SectionHeader
+                    title="Detalle interno del sistema (Exclusivo super-admin)"
+                    description="Inspección técnica interna de arquitectura, microservicios, almacenamiento reactivo y valorización."
+                  />
+                  <div className="row g-3 mb-3">
+                    <div className="col-12 col-md-4">
+                      <div className="p-3 rounded-3 border bg-light h-100">
+                        <span className="small text-secondary d-block">
+                          Valorización de inventario
+                        </span>
+                        <strong className="fs-5 text-primary">
+                          {formatearPrecio(valorTotalInventario)}
+                        </strong>
+                        <span className="small text-secondary d-block mt-1">
+                          {unidadesTotalesStock} uds. totales · {agotados.length} sin stock
+                        </span>
                       </div>
-                      <p className="small mb-0">
-                        RUN: {miembro.rut || miembro.run} · {miembro.comuna}, {miembro.region}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Card>
-          )}
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <div className="p-3 rounded-3 border bg-light h-100">
+                        <span className="small text-secondary d-block">Motor de persistencia</span>
+                        <strong className="fs-6 d-block">
+                          {MICROSERVICES_CONFIG.habilitado
+                            ? 'Microservicios REST Activos'
+                            : 'Local Reactivo (Web Storage + EventBus)'}
+                        </strong>
+                        <span className="small text-secondary d-block mt-1">
+                          Gateway: {MICROSERVICES_CONFIG.gatewayUrl}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <div className="p-3 rounded-3 border bg-light h-100">
+                        <span className="small text-secondary d-block">
+                          Claves internas activas
+                        </span>
+                        <code className="small d-block text-dark">
+                          {CLAVE_USUARIOS}, {CLAVE_CATALOGO}, {CLAVE_SESION}, {CLAVE_CARRITO},{' '}
+                          {CLAVE_MENSAJES}
+                        </code>
+                        <span className="small text-secondary d-block mt-1">
+                          Timeout MS: {MICROSERVICES_CONFIG.timeoutMs}ms
+                        </span>
+                      </div>
+                    </div>
+                  </div>
 
-          {mensajes.length > 0 && (
-            <Card className="mt-4">
-              <div className="card-body">
-                <SectionHeader
-                  title="Últimos mensajes"
-                  description="Consultas recibidas desde el formulario de contacto."
-                />
-                <ul className="message-list">
-                  {mensajes
-                    .slice(-3)
-                    .reverse()
-                    .map((mensaje, index) => (
-                      <li key={mensaje.id ?? index}>
-                        <div>
-                          <strong>{mensaje.nombre}</strong>
-                          <span>{mensaje.correo}</span>
+                  <div className="table-responsive">
+                    <table className="table table-sm align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th>Microservicio</th>
+                          <th>Endpoint configurado</th>
+                          <th>Recurso</th>
+                          <th>Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.values(MICROSERVICES_CONFIG.servicios).map((srv) => (
+                          <tr key={srv.nombre}>
+                            <td>
+                              <strong>{srv.nombre}</strong>
+                            </td>
+                            <td>
+                              <code className="small">{srv.baseUrl}</code>
+                            </td>
+                            <td>
+                              <code className="small">{srv.recursoPrincipal}</code>
+                            </td>
+                            <td>
+                              <Badge tone={srv.activo ? 'success' : 'accent'}>
+                                {srv.activo ? 'Conectado REST' : 'Listo (Mock Reactivo)'}
+                              </Badge>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="mt-4">
+                <div className="card-body">
+                  <SectionHeader
+                    title={`Nómina de Personal Administrativo (${personalAdministrativo.length})`}
+                    description="Detalle interno de cuentas con rol super-admin, Administrador y Vendedor."
+                  />
+                  <ul className="message-list">
+                    {personalAdministrativo.map((miembro) => (
+                      <li key={miembro.correo}>
+                        <div className="d-flex align-items-center justify-content-between gap-2">
+                          <div>
+                            <strong>{`${miembro.nombre} ${miembro.apellidos || ''}`.trim()}</strong>{' '}
+                            <span>({miembro.correo})</span>
+                          </div>
+                          <Badge
+                            tone={
+                              miembro.tipo === 'SuperAdmin'
+                                ? 'danger'
+                                : miembro.tipo === 'Administrador'
+                                  ? 'primary'
+                                  : 'accent'
+                            }
+                          >
+                            {ETIQUETA_ROL[miembro.tipo]}
+                          </Badge>
                         </div>
-                        <p>{mensaje.comentario ?? mensaje.contenido}</p>
+                        <p className="small mb-0">
+                          ID: <code>{miembro.id}</code> · RUN: {miembro.rut || miembro.run} · Clave
+                          interna: <code>{miembro.password}</code> · {miembro.comuna},{' '}
+                          {miembro.region}
+                        </p>
                       </li>
                     ))}
-                </ul>
-              </div>
-            </Card>
+                  </ul>
+                </div>
+              </Card>
+
+              <Card className="mt-4">
+                <div className="card-body">
+                  <SectionHeader
+                    title={`Auditoría interna de Clientes en tienda (${clientesTienda.length})`}
+                    description="Solo lectura para super-admin: cuentas registradas desde el portal público de compras."
+                  />
+                  {clientesTienda.length > 0 ? (
+                    <ul className="message-list">
+                      {clientesTienda.map((cliente) => (
+                        <li key={cliente.correo}>
+                          <div className="d-flex align-items-center justify-content-between gap-2">
+                            <div>
+                              <strong>
+                                {`${cliente.nombre} ${cliente.apellidos || ''}`.trim()}
+                              </strong>{' '}
+                              <span>({cliente.correo})</span>
+                            </div>
+                            <Badge tone="neutral">Cliente (Tienda)</Badge>
+                          </div>
+                          <p className="small mb-0">
+                            RUT: {cliente.rut || cliente.run} · {cliente.comuna}, {cliente.region}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-secondary small mb-0">
+                      Aún no se han registrado clientes compradores desde la tienda pública.
+                    </p>
+                  )}
+                </div>
+              </Card>
+
+              {mensajes.length > 0 && (
+                <Card className="mt-4">
+                  <div className="card-body">
+                    <SectionHeader
+                      title="Bandeja interna de mensajes de contacto"
+                      description="Consultas recibidas desde el formulario público (visibles para super-admin)."
+                    />
+                    <ul className="message-list">
+                      {mensajes
+                        .slice(-5)
+                        .reverse()
+                        .map((mensaje, index) => (
+                          <li key={mensaje.id ?? index}>
+                            <div>
+                              <strong>{mensaje.nombre}</strong>
+                              <span>{mensaje.correo}</span>
+                            </div>
+                            <p>{mensaje.comentario ?? mensaje.contenido}</p>
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                </Card>
+              )}
+            </>
           )}
         </div>
 

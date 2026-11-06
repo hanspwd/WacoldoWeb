@@ -224,6 +224,11 @@
   letter-spacing: 0.03em;
 }
 
+.admin-topbar__badge--superadmin {
+  background-color: var(--danger-100);
+  color: var(--danger-600);
+}
+
 .admin-topbar__badge--administrador {
   background-color: var(--brand-100);
   color: var(--brand-700);

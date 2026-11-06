@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ETIQUETA_ROL } from '@/data';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import type { Usuario } from '@/types';
@@ -22,7 +23,7 @@ interface LoginValues {
 }
 
 export const Login = () => {
-  const { login, usuarios, personalAdministrativo } = useAuth();
+  const { login, personalAdministrativo } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [alerta, setAlerta] = useState('');
@@ -49,7 +50,10 @@ export const Login = () => {
     setAlerta('');
     setValue('correo', cuenta.correo);
     setValue('password', cuenta.password ?? '');
-    showToast(`Credenciales cargadas para ${cuenta.nombre} (${cuenta.tipo}).`, 'info');
+    showToast(
+      `Credenciales cargadas para ${cuenta.nombre} (${ETIQUETA_ROL[cuenta.tipo]}).`,
+      'info'
+    );
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -59,16 +63,21 @@ export const Login = () => {
     if (!validateAll()) return;
 
     const resultado = login(values.correo, values.password);
-    if (!resultado.exito) {
+    if (!resultado.exito || !resultado.tipo) {
       setAlerta(resultado.mensaje);
       return;
     }
 
-    showToast(`¡Bienvenido de vuelta! Sesión iniciada como ${resultado.tipo}.`);
-    navigate(resultado.tipo === 'Administrador' || resultado.tipo === 'Vendedor' ? '/admin' : '/');
+    const etiqueta = ETIQUETA_ROL[resultado.tipo];
+    showToast(`¡Bienvenido! Sesión iniciada como ${etiqueta}.`);
+    navigate(
+      resultado.tipo === 'SuperAdmin' ||
+        resultado.tipo === 'Administrador' ||
+        resultado.tipo === 'Vendedor'
+        ? '/admin'
+        : '/'
+    );
   };
-
-  const clientesRegistrados = usuarios.filter((u) => u.tipo === 'Cliente');
 
   return (
     <div className="page auth-page">
@@ -82,13 +91,13 @@ export const Login = () => {
               </span>
               <h1 className="auth-aside__title">Todo lo que compraste, siempre a mano.</h1>
               <p className="auth-aside__text">
-                Inicia sesión para revisar tu carrito, gestionar tus datos o administrar el
-                catálogo y el personal de la tienda en tiempo real.
+                Inicia sesión para revisar tu carrito, gestionar tus compras o acceder a la
+                consola según tu rol asignado.
               </p>
               <ul className="auth-benefits">
                 <li>
-                  <Icon name="shield" size={18} /> Roles reactivos para Administradores, Vendedores
-                  y Clientes.
+                  <Icon name="shield" size={18} /> Jerarquía de seguridad con{' '}
+                  <strong>super-admin</strong>, Administradores y Vendedores.
                 </li>
                 <li>
                   <Icon name="cart" size={18} /> Carrito e inventario sincronizados en tu
@@ -107,7 +116,7 @@ export const Login = () => {
                 <p className="page-header__eyebrow">Acceso</p>
                 <h2 className="auth-card__title">Inicio de sesión</h2>
                 <p className="auth-card__subtitle">
-                  Ingresa con tu correo y contraseña o selecciona una cuenta registrada para probar.
+                  Ingresa con tu correo y contraseña o selecciona un rol activo para probar.
                 </p>
 
                 {alerta && (
@@ -178,10 +187,10 @@ export const Login = () => {
                   <div className="d-flex flex-column gap-2">
                     <div>
                       <strong>
-                        Personal administrativo activo ({personalAdministrativo.length}):
+                        Roles administrativos activos ({personalAdministrativo.length}):
                       </strong>{' '}
                       <span className="small text-secondary">
-                        Haz clic en una cuenta para autocompletar sus credenciales
+                        Haz clic en una credencial para autocompletar
                       </span>
                     </div>
 
@@ -195,10 +204,16 @@ export const Login = () => {
                           onClick={() => handleAutocompletarCuenta(cuenta)}
                         >
                           <Badge
-                            tone={cuenta.tipo === 'Administrador' ? 'primary' : 'accent'}
+                            tone={
+                              cuenta.tipo === 'SuperAdmin'
+                                ? 'danger'
+                                : cuenta.tipo === 'Administrador'
+                                  ? 'primary'
+                                  : 'accent'
+                            }
                             className="me-1"
                           >
-                            {cuenta.tipo}
+                            {ETIQUETA_ROL[cuenta.tipo]}
                           </Badge>
                           <span>
                             {cuenta.correo} / {cuenta.password}
@@ -206,32 +221,11 @@ export const Login = () => {
                         </Button>
                       ))}
                     </div>
-
-                    {clientesRegistrados.length > 0 && (
-                      <div className="pt-1 border-top">
-                        <strong className="small d-block mb-1">
-                          Clientes registrados ({clientesRegistrados.length}):
-                        </strong>
-                        <div className="d-flex flex-wrap gap-2">
-                          {clientesRegistrados.map((cliente) => (
-                            <Button
-                              key={cliente.correo}
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleAutocompletarCuenta(cliente)}
-                            >
-                              {cliente.nombre}: {cliente.correo}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </Alert>
 
                 <p className="auth-card__footer mb-0">
-                  ¿Primera vez aquí? <Link to="/registro">Regístrate en un minuto</Link>.
+                  ¿Primera vez comprando aquí? <Link to="/registro">Regístrate como cliente</Link>.
                 </p>
               </div>
             </Card>

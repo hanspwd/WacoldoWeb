@@ -10,7 +10,7 @@ interface ProtectedRouteProps {
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
-  rolesPermitidos = ['Administrador', 'Vendedor'],
+  rolesPermitidos = ['SuperAdmin', 'Administrador', 'Vendedor'],
 }) => {
   const { user } = useAuth();
 
@@ -19,7 +19,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   }
 
   if (rolesPermitidos && !rolesPermitidos.includes(user.tipo)) {
-    return <Navigate to="/" replace />;
+    const esStaff =
+      user.tipo === 'SuperAdmin' ||
+      user.tipo === 'Administrador' ||
+      user.tipo === 'Vendedor';
+    return <Navigate to={esStaff ? '/admin' : '/'} replace />;
   }
 
   return children;

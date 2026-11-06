@@ -7,7 +7,7 @@ import { eliminarClave, guardarJSON, leerJSON } from './storage';
 
 /**
  * Normaliza los campos de un usuario para asegurar consistencia entre el formulario
- * público de registro, el mantenedor administrativo y el futuro microservicio de usuarios.
+ * público de registro, el mantenedor de roles (Super-Admin) y el futuro microservicio.
  */
 export function normalizarUsuario(usuario: Usuario): Usuario {
   const rutBase = usuario.rut || usuario.run || '';
@@ -39,8 +39,9 @@ export function normalizarUsuario(usuario: Usuario): Usuario {
 }
 
 /**
- * Obtiene la lista reactiva de usuarios desde almacenamiento local, asegurando que las
- * credenciales base y cualquier personal administrativo/cliente registrado estén normalizados.
+ * Obtiene la lista reactiva de usuarios desde almacenamiento local, garantizando que la
+ * cuenta maestra `super-admin` (`superadmin@duoc.cl`) siempre exista y que todas las cuentas
+ * estén normalizadas.
  */
 export function obtenerUsuariosAlmacenados(): Usuario[] {
   const semillaNormalizada = usuariosIniciales.map(normalizarUsuario);
@@ -56,6 +57,12 @@ export function obtenerUsuariosAlmacenados(): Usuario[] {
   );
 
   const mapaPorCorreo = new Map<string, Usuario>();
+
+  // Asegura que la cuenta maestra SuperAdmin exista siempre aunque localStorage sea de una versión previa
+  const superAdminSeed = semillaNormalizada.find((u) => u.tipo === 'SuperAdmin');
+  if (superAdminSeed) {
+    mapaPorCorreo.set(superAdminSeed.correo.toLowerCase(), superAdminSeed);
+  }
 
   for (const item of guardados) {
     if (!item || typeof item.correo !== 'string' || !item.correo.trim()) continue;
@@ -73,7 +80,13 @@ export function obtenerUsuariosAlmacenados(): Usuario[] {
     return semillaNormalizada;
   }
 
-  return Array.from(mapaPorCorreo.values());
+  const resultado = Array.from(mapaPorCorreo.values());
+  // Si el super-admin no estaba aún en localStorage previo, actualizamos el storage inmediatamente
+  if (!guardados.some((u) => u?.correo?.toLowerCase() === superAdminSeed?.correo.toLowerCase())) {
+    guardarJSON(CLAVE_USUARIOS, resultado);
+  }
+
+  return resultado;
 }
 
 /**

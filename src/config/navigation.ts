@@ -21,7 +21,23 @@ export const PUBLIC_NAV_ITEMS: NavItem[] = [
 ];
 
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
-  { label: 'Dashboard', to: '/admin', end: true, icon: 'dashboard', roles: ['Administrador', 'Vendedor'] },
-  { label: 'Productos', to: '/admin/productos', icon: 'box', roles: ['Administrador', 'Vendedor'] },
-  { label: 'Usuarios', to: '/admin/usuarios', icon: 'users', roles: ['Administrador'] },
+  {
+    label: 'Dashboard',
+    to: '/admin',
+    end: true,
+    icon: 'dashboard',
+    roles: ['SuperAdmin', 'Administrador', 'Vendedor'],
+  },
+  {
+    label: 'Productos',
+    to: '/admin/productos',
+    icon: 'box',
+    roles: ['SuperAdmin', 'Administrador', 'Vendedor'],
+  },
+  {
+    label: 'Roles y Personal',
+    to: '/admin/usuarios',
+    icon: 'users',
+    roles: ['SuperAdmin'],
+  },
 ];

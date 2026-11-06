@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
+import { ETIQUETA_ROL } from '@/data';
 import { useAuth } from '@/context/AuthContext';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { Button } from '@/components/ui/Button';
@@ -55,9 +56,16 @@ export const AdminLayout = () => {
             <span className="admin-topbar__label">Sesión activa</span>
             <strong>{user?.nombre ?? 'Usuario'}</strong>
           </div>
-          <span className={cn('admin-topbar__badge', `admin-topbar__badge--${user?.tipo.toLowerCase()}`)}>
-            {user?.tipo}
-          </span>
+          {user && (
+            <span
+              className={cn(
+                'admin-topbar__badge',
+                `admin-topbar__badge--${user.tipo.toLowerCase()}`
+              )}
+            >
+              {ETIQUETA_ROL[user.tipo]}
+            </span>
+          )}
         </header>
 
         <main id="main-content" className="admin-main">
