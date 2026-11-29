@@ -2,7 +2,7 @@ import { ResultadoValidacion } from '@/types';
 
 export const DOMINIOS_PERMITIDOS = ['@duoc.cl', '@profesor.duoc.cl', '@gmail.com'];
 export const EMAIL_MAX = 100;
-export const CONTRASENA_MIN = 4;
+export const CONTRASENA_MIN = 8;
 export const CONTRASENA_MAX = 10;
 export const RUN_MIN = 7;
 export const RUN_MAX = 9;

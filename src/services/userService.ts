@@ -129,33 +129,53 @@ export async function sincronizarUsuariosMicroservicio(): Promise<RespuestaMicro
   });
 }
 
+function mapearTipoARol(tipo?: string): string {
+  switch (tipo) {
+    case 'SuperAdmin':
+      return 'SUPER_ADMIN';
+    case 'Administrador':
+      return 'ADMIN';
+    case 'Vendedor':
+      return 'VENDEDOR';
+    default:
+      return 'CLIENTE';
+  }
+}
+
 export async function guardarUsuarioMicroservicio(
   usuario: Usuario,
   enEdicion: boolean
 ): Promise<RespuestaMicroservicio<Usuario>> {
   const { baseUrl } = MICROSERVICES_CONFIG.servicios.usuarios;
 
+  const perfil = {
+    run: usuario.run,
+    nombre: usuario.nombre,
+    apellidos: usuario.apellidos ?? '',
+    correo: usuario.correo,
+    telefono: usuario.telefono ?? '',
+    fechaNacimiento: usuario.fechaNacimiento ?? '',
+    region: usuario.region ?? '',
+    comuna: usuario.comuna ?? '',
+    direccion: usuario.direccion ?? '',
+  };
+
   if (enEdicion) {
-    // Best-effort: el backend identifica al usuario por su id numérico.
-    const endpoint = `${baseUrl}/${encodeURIComponent(usuario.correo)}`;
+    // Edición por correo (contrato de la API: PUT /api/v1/usuarios/por-correo/{correo}).
+    const endpoint = `${baseUrl}/por-correo/${encodeURIComponent(usuario.correo)}`;
     return peticionMicroservicio<Usuario>(endpoint, {
       method: 'PUT',
-      body: JSON.stringify({
-        nombre: usuario.nombre,
-        correo: usuario.correo,
-        telefono: usuario.telefono,
-      }),
+      body: JSON.stringify({ ...perfil, rol: mapearTipoARol(usuario.tipo) }),
     });
   }
 
-  // Alta pública: contrato POST /api/v1/usuarios/registro
+  // Alta: contrato POST /api/v1/usuarios/registro
   return peticionMicroservicio<Usuario>(`${baseUrl}/registro`, {
     method: 'POST',
     body: JSON.stringify({
-      nombre: usuario.nombre,
-      correo: usuario.correo,
-      telefono: usuario.telefono,
+      ...perfil,
       contrasenaInicial: usuario.password ?? '',
+      rol: mapearTipoARol(usuario.tipo),
     }),
   });
 }
