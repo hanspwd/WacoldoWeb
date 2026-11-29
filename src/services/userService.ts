@@ -133,13 +133,52 @@ export async function guardarUsuarioMicroservicio(
   usuario: Usuario,
   enEdicion: boolean
 ): Promise<RespuestaMicroservicio<Usuario>> {
-  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.usuarios;
-  const endpoint = enEdicion
-    ? `${baseUrl}${recursoPrincipal}/${encodeURIComponent(usuario.correo)}`
-    : `${baseUrl}${recursoPrincipal}`;
+  const { baseUrl } = MICROSERVICES_CONFIG.servicios.usuarios;
 
-  return peticionMicroservicio<Usuario>(endpoint, {
-    method: enEdicion ? 'PUT' : 'POST',
-    body: JSON.stringify(normalizarUsuario(usuario)),
+  if (enEdicion) {
+    // Best-effort: el backend identifica al usuario por su id numérico.
+    const endpoint = `${baseUrl}/${encodeURIComponent(usuario.correo)}`;
+    return peticionMicroservicio<Usuario>(endpoint, {
+      method: 'PUT',
+      body: JSON.stringify({
+        nombre: usuario.nombre,
+        correo: usuario.correo,
+        telefono: usuario.telefono,
+      }),
+    });
+  }
+
+  // Alta pública: contrato POST /api/v1/usuarios/registro
+  return peticionMicroservicio<Usuario>(`${baseUrl}/registro`, {
+    method: 'POST',
+    body: JSON.stringify({
+      nombre: usuario.nombre,
+      correo: usuario.correo,
+      telefono: usuario.telefono,
+      contrasenaInicial: usuario.password ?? '',
+    }),
+  });
+}
+
+export interface RespuestaLoginMicroservicio {
+  token: string;
+  usuarioId: number;
+  correo: string;
+  rol: string;
+  expiracionMs?: number;
+}
+
+/**
+ * Autenticación contra ms-auth (`POST /api/v1/auth/login`).
+ * Devuelve el token JWT y el rol del usuario autenticado.
+ */
+export async function autenticarMicroservicio(
+  correo: string,
+  password: string
+): Promise<RespuestaMicroservicio<RespuestaLoginMicroservicio>> {
+  const { baseUrl } = MICROSERVICES_CONFIG.servicios.auth;
+  return peticionMicroservicio<RespuestaLoginMicroservicio>(`${baseUrl}/login`, {
+    method: 'POST',
+    body: JSON.stringify({ correo, contrasena: password }),
   });
 }

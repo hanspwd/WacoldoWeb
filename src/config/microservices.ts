@@ -3,8 +3,15 @@
  *
  * Permite conmutar de forma transparente entre:
  * 1. Persistencia reactiva local (`localStorage` + eventos reactivos en vivo) durante desarrollo sin backend.
- * 2. Microservicios REST independientes (Auth/Usuarios, Catálogo/Inventario, Carrito/Pedidos, Contacto)
+ * 2. Microservicios REST independientes (Auth, Usuarios, Catálogo, Carrito/Pedidos, Contacto)
  *    mediante variables de entorno de Vite (`VITE_*`).
+ *
+ * Nota: WacoldoApi expone cada dominio directamente (no hay API Gateway). El contrato real es:
+ *  - ms-auth                -> /api/v1/auth
+ *  - ms-usuarios-roles      -> /api/v1/usuarios
+ *  - ms-catalogo-inventario -> /api/v1/productos
+ *  - ms-carrito-pedidos     -> /api/v1/pedidos
+ *  - ms-contacto-mensajes   -> /api/v1/contacto
  */
 
 export interface EndpointMicroservicio {
@@ -16,8 +23,8 @@ export interface EndpointMicroservicio {
 
 const env = import.meta.env ?? {};
 
-const API_GATEWAY_URL = (env.VITE_API_GATEWAY_URL as string | undefined) ?? 'http://localhost:8080/api/v1';
 const MICROSERVICIOS_ACTIVOS = String(env.VITE_ENABLE_MICROSERVICES ?? 'false').toLowerCase() === 'true';
+const API_GATEWAY_URL = (env.VITE_API_GATEWAY_URL as string | undefined) ?? 'http://localhost:8080/api/v1';
 
 export const MICROSERVICES_CONFIG = {
   /**
@@ -29,10 +36,10 @@ export const MICROSERVICES_CONFIG = {
   timeoutMs: Number(env.VITE_API_TIMEOUT_MS ?? 8000),
   servicios: {
     auth: {
-      nombre: 'ms-auth-usuarios',
+      nombre: 'ms-auth',
       baseUrl: (env.VITE_AUTH_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/auth`,
       activo: MICROSERVICIOS_ACTIVOS,
-      recursoPrincipal: '/usuarios',
+      recursoPrincipal: '',
     },
     usuarios: {
       nombre: 'ms-usuarios-roles',
@@ -44,13 +51,13 @@ export const MICROSERVICES_CONFIG = {
       nombre: 'ms-catalogo-inventario',
       baseUrl: (env.VITE_PRODUCTS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/productos`,
       activo: MICROSERVICIOS_ACTIVOS,
-      recursoPrincipal: '/catalogo',
+      recursoPrincipal: '',
     },
     pedidos: {
       nombre: 'ms-carrito-pedidos',
       baseUrl: (env.VITE_ORDERS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/pedidos`,
       activo: MICROSERVICIOS_ACTIVOS,
-      recursoPrincipal: '/ordenes',
+      recursoPrincipal: '/cliente',
     },
     contacto: {
       nombre: 'ms-contacto-mensajes',

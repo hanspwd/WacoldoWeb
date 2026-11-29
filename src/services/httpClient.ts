@@ -2,6 +2,24 @@ import { MICROSERVICES_CONFIG } from '@/config/microservices';
 import type { RespuestaMicroservicio } from '@/types';
 
 /**
+ * El JWT se mantiene SOLO en memoria (nunca en localStorage/sessionStorage),
+ * para reducir el riesgo de robo por XSS. Se pierde al recargar la página.
+ */
+let tokenEnMemoria: string | null = null;
+
+export function establecerTokenAcceso(token: string | null): void {
+  tokenEnMemoria = token;
+}
+
+export function obtenerTokenAcceso(): string | null {
+  return tokenEnMemoria;
+}
+
+export function limpiarTokenAcceso(): void {
+  tokenEnMemoria = null;
+}
+
+/**
  * Cliente HTTP desacoplado preparado para consumir los futuros Microservicios REST.
  * Si `MICROSERVICES_CONFIG.habilitado` está en `false` o el microservicio no responde,
  * permite operar con fallback inmediato a la capa de persistencia reactiva local.
@@ -28,6 +46,7 @@ export async function peticionMicroservicio<T>(
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...(tokenEnMemoria ? { Authorization: `Bearer ${tokenEnMemoria}` } : {}),
         ...(opciones.headers ?? {}),
       },
       signal: controller.signal,
@@ -35,10 +54,15 @@ export async function peticionMicroservicio<T>(
 
     const data = (await response.json().catch(() => undefined)) as T | undefined;
 
+    if (response.status === 401) {
+      tokenEnMemoria = null;
+    }
+
     return {
       ok: response.ok,
       status: response.status,
       data,
+      mensaje: response.ok ? undefined : (data as { message?: string } | undefined)?.message,
       origen: 'microservice-api',
     };
   } catch (error) {

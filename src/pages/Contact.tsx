@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { guardarMensaje } from '@/services/messages';
+import { enviarMensajeContactoMicroservicio } from '@/services/contactoService';
 import {
   validarComentario,
   validarCorreo,
@@ -57,6 +58,13 @@ export const Contact = () => {
     if (!validateAll()) return;
 
     guardarMensaje({
+      nombre: values.nombre,
+      correo: values.correo,
+      comentario: values.contenido,
+    });
+
+    // Sincronización best-effort con ms-contacto-mensajes (si los microservicios están habilitados).
+    void enviarMensajeContactoMicroservicio({
       nombre: values.nombre,
       correo: values.correo,
       comentario: values.contenido,
