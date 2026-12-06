@@ -95,6 +95,10 @@ export async function peticionMicroservicio<T>(
             (raw as { message?: string }).message)
         : undefined;
 
+    if (response.status === 401) {
+      tokenEnMemoria = null;
+    }
+
     return {
       ok: response.ok,
       status: response.status,

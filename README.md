@@ -111,6 +111,20 @@ Desarrollo del **Frontend** de una tienda online y su respectivo sistema adminis
             └── AdminUserForm.tsx     # Formulario de asignación de roles administrativos exclusivo para super-admin
 ```
 
+## Documentación
+
+La documentación del proyecto (adaptada al contexto **WacoldoWeb + WacoldoApi**) está en
+[`docs/listo/`](docs/listo/README.md):
+
+| Documento | Contenido |
+|---|---|
+| [Anexo 1 — Instrucciones](docs/listo/Anexo_1_Instrucciones.md) | Objetivos, alcance, arquitectura, requisitos y roles |
+| [Anexo 2 — Planilla de Requerimientos](docs/listo/Anexo_2_Planilla_de_Requerimientos.md) | 114 requerimientos con criterios de aceptación |
+| [Anexo 3 — Ejemplo de Planilla](docs/listo/Anexo_3_Ejemplo_Planilla_de_Requerimientos.md) | Guía de redacción |
+| [Anexo 4 — ERS (IEEE 830)](docs/listo/Anexo_4_ERS.md) | Especificación completa con los 9 microservicios y anexos Web/API |
+| [Anexo 5 — Manual de Usuario](docs/listo/Anexo_5_Manual_de_Usuario.md) | Inicio de sesión, registro y API Gateway (con ubicación de capturas) |
+| [Anexo 6 — Mockups y Diagramas](docs/listo/mockups.md) | Navegación, arquitectura, flujos de autenticación y wireframes |
+
 ## Jerarquía de Roles y Permisos
 
 - **`super-admin` (`SuperAdmin`):**

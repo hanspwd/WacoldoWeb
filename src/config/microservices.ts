@@ -5,6 +5,13 @@
  * 1. Persistencia reactiva local (`localStorage` + EventBus reactivo) durante desarrollo sin backend levantado.
  * 2. Ecosistema de Microservicios Spring Boot 3 (API Gateway :8080 + 5 microservicios independientes :8081-:8085)
  *    mediante variables de entorno de Vite (`VITE_*`).
+ *
+ * Nota: WacoldoApi expone cada dominio directamente (no hay API Gateway). El contrato real es:
+ *  - ms-auth                -> /api/v1/auth
+ *  - ms-usuarios-roles      -> /api/v1/usuarios
+ *  - ms-catalogo-inventario -> /api/v1/productos
+ *  - ms-carrito-pedidos     -> /api/v1/pedidos
+ *  - ms-contacto-mensajes   -> /api/v1/contacto
  */
 
 export interface EndpointMicroservicio {

@@ -56,13 +56,13 @@ export const Login = () => {
     );
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setAlerta('');
 
     if (!validateAll()) return;
 
-    const resultado = login(values.correo, values.password);
+    const resultado = await login(values.correo, values.password);
     if (!resultado.exito || !resultado.tipo) {
       setAlerta(resultado.mensaje);
       return;

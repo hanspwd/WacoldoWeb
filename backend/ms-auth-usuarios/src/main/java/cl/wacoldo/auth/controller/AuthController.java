@@ -71,7 +71,8 @@ public class AuthController {
     @Operation(summary = "Autenticar usuario y emitir token JWT")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         String correo = request.correo().trim().toLowerCase();
-        String password = request.password().trim();
+        String rawPass = request.claveEfectiva();
+        String password = rawPass.trim();
 
         Optional<UsuarioDto> usuarioOpt = buscarUsuario(correo);
         if (usuarioOpt.isEmpty()) {
@@ -81,7 +82,7 @@ public class AuthController {
 
         UsuarioDto usuario = usuarioOpt.get();
         String storedPass = usuario.password() != null ? usuario.password() : "";
-        if (!storedPass.equals(request.password()) && !storedPass.equals(password)) {
+        if (!storedPass.equals(rawPass) && !storedPass.equals(password)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("mensaje", "Credenciales inválidas. Contraseña incorrecta."));
         }
@@ -94,16 +95,36 @@ public class AuthController {
 
         sessionRepository.save(new AuthSession(jti, usuario.correo(), usuario.tipo(), now, expiresAt, false));
 
-        return ResponseEntity.ok(new AuthTokenResponse(token, "Bearer", expSeconds, usuario));
+        String rolCanonico = switch (usuario.tipo() != null ? usuario.tipo() : "") {
+            case "SuperAdmin" -> "ROLE_SUPER_ADMIN";
+            case "Administrador" -> "ROLE_ADMIN";
+            case "Vendedor" -> "ROLE_VENDEDOR";
+            default -> "ROLE_CLIENTE";
+        };
+
+        return ResponseEntity.ok(new AuthTokenResponse(
+                token,
+                "Bearer",
+                expSeconds,
+                expSeconds * 1000L,
+                Math.abs((long) usuario.correo().hashCode()),
+                usuario.correo(),
+                rolCanonico,
+                usuario
+        ));
     }
 
     @PostMapping("/logout")
     @Operation(summary = "Revocar token JWT activo")
     public ResponseEntity<Map<String, Object>> logout(
-            @RequestHeader(value = "Authorization", required = false) String authHeader
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) Map<String, String> body
     ) {
         String token = extractBearer(authHeader);
-        if (token != null) {
+        if (token == null && body != null && body.get("token") != null) {
+            token = body.get("token").trim();
+        }
+        if (token != null && !token.isEmpty()) {
             Map<String, Object> claims = jwtService.parseAndValidate(token);
             if (claims != null && claims.get("jti") instanceof String jti) {
                 sessionRepository.findById(jti).ifPresent(session -> {

@@ -295,7 +295,7 @@ export const Register = () => {
 
                   <FormSection
                     title="Seguridad"
-                    description="Elige una contraseña entre 4 y 10 caracteres."
+                    description="Elige una contraseña entre 8 y 10 caracteres."
                   >
                     <FormGrid>
                       <FormCol span={6}>
@@ -303,7 +303,7 @@ export const Register = () => {
                           id="password"
                           label="Contraseña"
                           error={errors.password}
-                          hint="Entre 4 y 10 caracteres."
+                          hint="Entre 8 y 10 caracteres."
                           required
                         >
                           <TextInput

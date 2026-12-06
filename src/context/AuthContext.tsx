@@ -4,6 +4,8 @@ import { CLAVE_SESION, CLAVE_USUARIOS, ETIQUETA_ROL } from '@/data';
 import { formatearRut, limpiarRut } from '@/utils/validaciones';
 import { MICROSERVICES_CONFIG } from '@/config/microservices';
 import { suscribirCambiosStorage } from '@/services/storage';
+import { cerrarSesionMicroservicio, loginMicroservicio } from '@/services/authService';
+import { limpiarTokenAcceso, obtenerTokenAcceso } from '@/services/httpClient';
 import {
   autenticarUsuarioMicroservicio,
   eliminarUsuarioMicroservicio,
@@ -16,6 +18,23 @@ import {
   persistirUsuarios,
   sincronizarUsuariosMicroservicio,
 } from '@/services/userService';
+
+/** Mapea el rol canónico del backend (ROLE_*) al tipo de usuario del frontend. */
+function mapearRolATipo(rol?: string): TipoUsuario | null {
+  switch (rol) {
+    case 'ROLE_SUPER_ADMIN':
+      return 'SuperAdmin';
+    case 'ROLE_ADMIN':
+      return 'Administrador';
+    case 'ROLE_VENDEDOR':
+      return 'Vendedor';
+    case 'ROLE_CLIENTE':
+    case 'ROLE_USER':
+      return 'Cliente';
+    default:
+      return null;
+  }
+}
 
 export interface RegistroUsuarioInput {
   rut: string;
@@ -44,7 +63,7 @@ interface AuthContextType {
   login: (
     correo: string,
     password: string
-  ) => { exito: boolean; mensaje: string; tipo?: TipoUsuario; usuario?: Usuario };
+  ) => Promise<{ exito: boolean; mensaje: string; tipo?: TipoUsuario; usuario?: Usuario }>;
   register: (datos: RegistroUsuarioInput) => {
     exito: boolean;
     mensaje: string;
@@ -118,13 +137,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const login = useCallback(
-    (correo: string, password: string) => {
+    async (correo: string, password: string) => {
       const emailNorm = correo.trim().toLowerCase();
+
+      // 1) Intento contra el API Gateway (JWT en memoria). Si los microservicios están
+      //    habilitados y responden credenciales válidas, se usa esa sesión.
+      if (MICROSERVICES_CONFIG.habilitado) {
+        const remoto = await loginMicroservicio(emailNorm, password);
+
+        if (remoto.ok && remoto.data?.token) {
+          const fuente = usuarios.length > 0 ? usuarios : obtenerUsuariosAlmacenados();
+          const local = fuente.find((u) => u.correo.trim().toLowerCase() === emailNorm);
+          const tipo = mapearRolATipo(remoto.data.rol) ?? local?.tipo ?? 'Cliente';
+          const usuarioSesion = normalizarUsuario({
+            ...(local ?? { run: '', region: '', comuna: '' }),
+            id: String(remoto.data.usuarioId),
+            correo: remoto.data.correo,
+            tipo,
+            nombre: local?.nombre ?? remoto.data.correo,
+          });
+          const sesion = persistirSesionUsuario(usuarioSesion);
+          setUser(sesion);
+          return {
+            exito: true,
+            mensaje: 'Sesión iniciada.',
+            tipo: sesion.tipo,
+            usuario: sesion,
+          };
+        }
+
+        if (remoto.status === 401 || remoto.status === 403) {
+          return {
+            exito: false,
+            mensaje: 'Credenciales inválidas. Revisa tu correo y contraseña.',
+          };
+        }
+        if (remoto.status === 429) {
+          return {
+            exito: false,
+            mensaje: 'Demasiados intentos. Espera un momento e inténtalo de nuevo.',
+          };
+        }
+        // status 0/503 => gateway no disponible: se continúa con el modo local reactivo.
+      }
+
+      // 2) Fallback local (modo reactivo sin backend)
       const passRaw = password;
       const passTrim = password.trim();
-
-      const fuenteUsuarios =
-        usuarios.length > 0 ? usuarios : obtenerUsuariosAlmacenados();
+      const fuenteUsuarios = usuarios.length > 0 ? usuarios : obtenerUsuariosAlmacenados();
 
       const encontrado = fuenteUsuarios.find(
         (usuario) => usuario.correo.trim().toLowerCase() === emailNorm
@@ -212,8 +272,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
+    const token = obtenerTokenAcceso();
+    if (token && MICROSERVICES_CONFIG.habilitado) {
+      // Revoca el jti en el backend (best-effort) antes de descartar el token.
+      void cerrarSesionMicroservicio(token);
+    }
     setUser(null);
     limpiarSesionUsuario();
+    limpiarTokenAcceso();
   }, []);
 
   const guardarUsuarioAdmin = useCallback(

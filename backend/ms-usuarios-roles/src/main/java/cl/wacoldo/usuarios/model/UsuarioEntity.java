@@ -1,12 +1,15 @@
 package cl.wacoldo.usuarios.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 @Entity
 @Table(name = "usuarios")
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class UsuarioEntity {
 
     @Id
@@ -55,7 +58,18 @@ public class UsuarioEntity {
     @Column(length = 50)
     private String actualizadoEn;
 
+    @Transient
+    private String contrasenaInicial;
+
+    @Transient
+    private String rol;
+
     public UsuarioEntity() {}
+
+    public String getContrasenaInicial() { return contrasenaInicial; }
+    public void setContrasenaInicial(String contrasenaInicial) { this.contrasenaInicial = contrasenaInicial; }
+    public String getRol() { return rol; }
+    public void setRol(String rol) { this.rol = rol; }
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }

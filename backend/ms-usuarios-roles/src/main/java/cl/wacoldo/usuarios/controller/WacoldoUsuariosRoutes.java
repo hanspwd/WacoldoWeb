@@ -35,7 +35,18 @@ public class WacoldoUsuariosRoutes {
                     UsuarioEntity saved = guardarCuentaWacoldo(repo, payload, payload.getCorreo());
                     return ServerResponse.created(URI.create(base + "/" + saved.getCorreo())).body(saved);
                 })
+                .POST("/api/v1/usuarios/registro", req -> {
+                    UsuarioEntity payload = req.body(UsuarioEntity.class);
+                    UsuarioEntity saved = guardarCuentaWacoldo(repo, payload, payload.getCorreo());
+                    return ServerResponse.created(URI.create(base + "/" + saved.getCorreo())).body(saved);
+                })
                 .PUT(base + "/{correo}", req -> {
+                    String original = req.pathVariable("correo").trim().toLowerCase();
+                    UsuarioEntity payload = req.body(UsuarioEntity.class);
+                    UsuarioEntity saved = guardarCuentaWacoldo(repo, payload, original);
+                    return ServerResponse.ok().body(saved);
+                })
+                .PUT("/api/v1/usuarios/por-correo/{correo}", req -> {
                     String original = req.pathVariable("correo").trim().toLowerCase();
                     UsuarioEntity payload = req.body(UsuarioEntity.class);
                     UsuarioEntity saved = guardarCuentaWacoldo(repo, payload, original);
@@ -77,14 +88,26 @@ public class WacoldoUsuariosRoutes {
         target.setRut(orEmpty(in.getRut()));
         target.setNombre(orEmpty(in.getNombre()));
         target.setApellidos(orEmpty(in.getApellidos()));
-        if (in.getPassword() != null && !in.getPassword().isBlank()) {
-            target.setPassword(in.getPassword());
+        String claveEntrante = (in.getPassword() != null && !in.getPassword().isBlank())
+                ? in.getPassword()
+                : in.getContrasenaInicial();
+        if (claveEntrante != null && !claveEntrante.isBlank()) {
+            target.setPassword(claveEntrante);
         } else if (target.getPassword() == null) {
             target.setPassword("");
         }
         target.setTelefono(orEmpty(in.getTelefono()));
         target.setFechaNacimiento(orEmpty(in.getFechaNacimiento()));
-        target.setTipo(in.getTipo() != null && !in.getTipo().isBlank() ? in.getTipo() : "Cliente");
+        String tipoResuelto = in.getTipo();
+        if ((tipoResuelto == null || tipoResuelto.isBlank()) && in.getRol() != null) {
+            tipoResuelto = switch (in.getRol().toUpperCase()) {
+                case "SUPER_ADMIN", "ROLE_SUPER_ADMIN" -> "SuperAdmin";
+                case "ADMIN", "ROLE_ADMIN" -> "Administrador";
+                case "VENDEDOR", "ROLE_VENDEDOR" -> "Vendedor";
+                default -> "Cliente";
+            };
+        }
+        target.setTipo(tipoResuelto != null && !tipoResuelto.isBlank() ? tipoResuelto : "Cliente");
         target.setRegion(orEmpty(in.getRegion()));
         target.setComuna(orEmpty(in.getComuna()));
         target.setDireccion(orEmpty(in.getDireccion()));
