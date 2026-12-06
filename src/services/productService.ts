@@ -37,11 +37,52 @@ export function persistirProductos(productos: Producto[]): Producto[] {
   return normalizados;
 }
 
+/**
+ * Adaptadores REST para el Microservicio Spring Boot `ms-catalogo-inventario` (:8083).
+ */
 export async function sincronizarProductosMicroservicio(): Promise<
   RespuestaMicroservicio<Producto[]>
 > {
   const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.productos;
   return peticionMicroservicio<Producto[]>(`${baseUrl}${recursoPrincipal}`, {
     method: 'GET',
+  });
+}
+
+export async function guardarProductoMicroservicio(
+  producto: Producto,
+  enEdicion: boolean
+): Promise<RespuestaMicroservicio<Producto>> {
+  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.productos;
+  const normalizado = normalizarProducto(producto);
+  const endpoint = enEdicion
+    ? `${baseUrl}${recursoPrincipal}/${encodeURIComponent(normalizado.codigo)}`
+    : `${baseUrl}${recursoPrincipal}`;
+
+  return peticionMicroservicio<Producto>(endpoint, {
+    method: enEdicion ? 'PUT' : 'POST',
+    body: JSON.stringify(normalizado),
+  });
+}
+
+export async function eliminarProductoMicroservicio(
+  codigo: string
+): Promise<RespuestaMicroservicio<void>> {
+  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.productos;
+  return peticionMicroservicio<void>(
+    `${baseUrl}${recursoPrincipal}/${encodeURIComponent(codigo.trim())}`,
+    {
+      method: 'DELETE',
+    }
+  );
+}
+
+export async function descontarStockMicroservicio(
+  items: Array<{ codigo: string; cantidad: number }>
+): Promise<RespuestaMicroservicio<Producto[]>> {
+  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.productos;
+  return peticionMicroservicio<Producto[]>(`${baseUrl}${recursoPrincipal}/descontar-stock`, {
+    method: 'POST',
+    body: JSON.stringify({ items }),
   });
 }

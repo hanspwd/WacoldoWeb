@@ -35,6 +35,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     roles: ['SuperAdmin', 'Administrador', 'Vendedor'],
   },
   {
+    label: 'Tickets Contacto',
+    to: '/admin/tickets',
+    icon: 'mail',
+    roles: ['SuperAdmin', 'Administrador', 'Vendedor'],
+  },
+  {
     label: 'Roles y Personal',
     to: '/admin/usuarios',
     icon: 'users',

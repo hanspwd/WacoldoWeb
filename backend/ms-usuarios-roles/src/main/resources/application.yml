@@ -1,0 +1,29 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: ms-usuarios-roles
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/wacoldo_users_db}
+    username: ${SPRING_DATASOURCE_USERNAME:wacoldo}
+    password: ${SPRING_DATASOURCE_PASSWORD:wacoldo_pass}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+      cors:
+        allowed-origins: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"
+        allowed-methods: "GET,OPTIONS"
+        allowed-headers: "*"
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

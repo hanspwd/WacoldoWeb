@@ -59,6 +59,9 @@ const AdminUsers = lazy(() =>
 const AdminUserForm = lazy(() =>
   import('@/pages/admin/AdminUserForm').then((module) => ({ default: module.AdminUserForm }))
 );
+const AdminTickets = lazy(() =>
+  import('@/pages/admin/AdminTickets').then((module) => ({ default: module.AdminTickets }))
+);
 
 export const App = () => (
   <BrowserRouter>
@@ -100,6 +103,7 @@ export const App = () => (
                     <Route index element={<Dashboard />} />
                     <Route path="productos" element={<AdminProducts />} />
                     <Route path="producto-form" element={<AdminProductForm />} />
+                    <Route path="tickets" element={<AdminTickets />} />
                     <Route
                       path="usuarios"
                       element={

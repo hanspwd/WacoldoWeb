@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useProducts } from '@/context/ProductContext';
 import { useToast } from '@/context/ToastContext';
+import { registrarOrdenCompra } from '@/services/orderService';
 import { ActionBar } from '@/components/ui/ActionGroup';
 import { CartItemRow } from '@/components/cart/CartItemRow';
 import { CartSummary } from '@/components/cart/CartSummary';
@@ -13,6 +15,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 export const Cart = () => {
+  const { user } = useAuth();
   const {
     items,
     totalCantidad,
@@ -49,14 +52,19 @@ export const Cart = () => {
   };
 
   const handleCheckout = () => {
-    const id = `WS-${Date.now().toString().slice(-6)}`;
+    const orden = registrarOrdenCompra({
+      clienteCorreo: user?.correo,
+      clienteNombre: user?.nombre,
+      items,
+      resumen,
+    });
     descontarStock(
       items.map((item) => ({
         codigo: item.codigo,
         cantidad: item.cantidad,
       }))
     );
-    setPedidoConfirmado(id);
+    setPedidoConfirmado(orden.id);
     vaciarCarrito();
     showToast('¡Gracias por tu compra! Tu pedido fue generado y el stock actualizado.');
   };

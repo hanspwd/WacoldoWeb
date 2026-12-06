@@ -1,11 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { MICROSERVICES_CONFIG } from '@/config/microservices';
 import { Producto } from '@/types';
 import { CATEGORIAS, CLAVE_CATALOGO } from '@/data';
 import { suscribirCambiosStorage } from '@/services/storage';
 import {
+  descontarStockMicroservicio,
+  eliminarProductoMicroservicio,
+  guardarProductoMicroservicio,
   normalizarProducto,
   obtenerProductosAlmacenados,
   persistirProductos,
+  sincronizarProductosMicroservicio,
 } from '@/services/productService';
 
 interface ProductContextType {
@@ -22,7 +27,7 @@ const ProductContext = createContext<ProductContextType | undefined>(undefined);
 /**
  * Proveedor reactivo de catálogo e inventario (`ProductProvider`).
  * Persiste los cambios de forma síncrona mediante `productService` y sincroniza
- * el estado ante eventos de almacenamiento o compras realizadas en el carrito.
+ * en segundo plano con el microservicio Spring Boot `ms-catalogo-inventario` (:8083).
  */
 export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [productos, setProductos] = useState<Producto[]>(() => obtenerProductosAlmacenados());
@@ -31,6 +36,23 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return suscribirCambiosStorage(CLAVE_CATALOGO, () => {
       setProductos(obtenerProductosAlmacenados());
     });
+  }, []);
+
+  useEffect(() => {
+    if (!MICROSERVICES_CONFIG.habilitado) return;
+    let cancelado = false;
+
+    void sincronizarProductosMicroservicio().then((respuesta) => {
+      if (cancelado || !respuesta.ok || !Array.isArray(respuesta.data) || respuesta.data.length === 0) {
+        return;
+      }
+      const sincronizados = persistirProductos(respuesta.data);
+      setProductos(sincronizados);
+    });
+
+    return () => {
+      cancelado = true;
+    };
   }, []);
 
   const obtenerProducto = useCallback(
@@ -66,6 +88,8 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setProductos(nuevaLista);
     }
 
+    void guardarProductoMicroservicio(normalizado, enEdicion);
+
     return {
       exito: true,
       mensaje: enEdicion ? 'Producto actualizado con éxito.' : 'Producto creado con éxito.',
@@ -79,6 +103,7 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       listaActual.filter((producto) => producto.codigo.toLowerCase() !== codigoNorm)
     );
     setProductos(nuevaLista);
+    void eliminarProductoMicroservicio(codigo);
     return true;
   }, []);
 
@@ -100,6 +125,7 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
         })
       );
       setProductos(actualizada);
+      void descontarStockMicroservicio(itemsCompra);
     },
     []
   );

@@ -2,8 +2,11 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Usuario, TipoUsuario } from '@/types';
 import { CLAVE_SESION, CLAVE_USUARIOS, ETIQUETA_ROL } from '@/data';
 import { formatearRut, limpiarRut } from '@/utils/validaciones';
+import { MICROSERVICES_CONFIG } from '@/config/microservices';
 import { suscribirCambiosStorage } from '@/services/storage';
 import {
+  autenticarUsuarioMicroservicio,
+  eliminarUsuarioMicroservicio,
   guardarUsuarioMicroservicio,
   limpiarSesionUsuario,
   normalizarUsuario,
@@ -11,6 +14,7 @@ import {
   obtenerUsuariosAlmacenados,
   persistirSesionUsuario,
   persistirUsuarios,
+  sincronizarUsuariosMicroservicio,
 } from '@/services/userService';
 
 export interface RegistroUsuarioInput {
@@ -85,6 +89,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
+  useEffect(() => {
+    if (!MICROSERVICES_CONFIG.habilitado) return;
+    let cancelado = false;
+
+    void sincronizarUsuariosMicroservicio().then((respuesta) => {
+      if (cancelado || !respuesta.ok || !Array.isArray(respuesta.data) || respuesta.data.length === 0) {
+        return;
+      }
+      const sincronizados = persistirUsuarios(respuesta.data);
+      setUsuarios(sincronizados);
+    });
+
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
   const personalAdministrativo = useMemo(
     () =>
       usuarios.filter(
@@ -121,6 +142,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const sesionNormalizada = persistirSesionUsuario(encontrado);
       setUser(sesionNormalizada);
+
+      void autenticarUsuarioMicroservicio(emailNorm, passTrim).then((respuesta) => {
+        if (respuesta.ok && respuesta.data?.token) {
+          persistirSesionUsuario(respuesta.data.usuario ?? sesionNormalizada, respuesta.data.token);
+        }
+      });
 
       return {
         exito: true,
@@ -318,6 +345,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const persistidos = persistirUsuarios(filtrados);
       setUsuarios(persistidos);
+
+      void eliminarUsuarioMicroservicio(emailNorm);
 
       if (user && user.correo.trim().toLowerCase() === emailNorm) {
         logout();

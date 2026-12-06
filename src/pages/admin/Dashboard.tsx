@@ -4,13 +4,26 @@ import {
   CLAVE_CARRITO,
   CLAVE_CATALOGO,
   CLAVE_MENSAJES,
+  CLAVE_ORDENES,
   CLAVE_SESION,
   CLAVE_USUARIOS,
   ETIQUETA_ROL,
 } from '@/data';
 import { useAuth } from '@/context/AuthContext';
 import { useProducts } from '@/context/ProductContext';
-import { obtenerMensajes, suscribirMensajes } from '@/services/messages';
+import { verificarSaludMicroservicio } from '@/services/httpClient';
+import {
+  obtenerMensajes,
+  sincronizarMensajesMicroservicio,
+  suscribirMensajes,
+  ticketVisibleEnBandejaRol,
+} from '@/services/messages';
+import {
+  obtenerOrdenesAlmacenadas,
+  sincronizarOrdenesMicroservicio,
+  suscribirOrdenes,
+} from '@/services/orderService';
+import { guardarJSON } from '@/services/storage';
 import { esStockCritico, formatearPrecio } from '@/utils/validaciones';
 import { ActionBar } from '@/components/ui/ActionGroup';
 import { Badge } from '@/components/ui/Badge';
@@ -21,21 +34,62 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { StatCard } from '@/components/ui/StatCard';
 import { Button } from '@/components/ui/Button';
-import type { MensajeContacto, Producto } from '@/types';
+import type { EstadoSaludMicroservicio, MensajeContacto, OrdenCompra, Producto } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 export const Dashboard = () => {
   const { user, usuarios, personalAdministrativo } = useAuth();
   const { productos } = useProducts();
   const [mensajes, setMensajes] = useState<MensajeContacto[]>(() => obtenerMensajes());
+  const [ordenes, setOrdenes] = useState<OrdenCompra[]>(() => obtenerOrdenesAlmacenadas());
+  const [saludServicios, setSaludServicios] = useState<Record<string, EstadoSaludMicroservicio>>({});
+  const [verificandoSalud, setVerificandoSalud] = useState(false);
 
   usePageTitle('Dashboard');
 
   useEffect(() => {
-    return suscribirMensajes((nuevos) => {
+    const unsubMensajes = suscribirMensajes((nuevos) => {
       setMensajes(nuevos);
     });
+    const unsubOrdenes = suscribirOrdenes((nuevas) => {
+      setOrdenes(nuevas);
+    });
+
+    if (MICROSERVICES_CONFIG.habilitado) {
+      void sincronizarMensajesMicroservicio().then((res) => {
+        if (res.ok && Array.isArray(res.data)) {
+          guardarJSON(CLAVE_MENSAJES, res.data);
+          setMensajes(res.data);
+        }
+      });
+      void sincronizarOrdenesMicroservicio().then((res) => {
+        if (res.ok && Array.isArray(res.data)) {
+          guardarJSON(CLAVE_ORDENES, res.data);
+          setOrdenes(res.data);
+        }
+      });
+    }
+
+    return () => {
+      unsubMensajes();
+      unsubOrdenes();
+    };
   }, []);
+
+  const handleVerificarMicroservicios = async () => {
+    setVerificandoSalud(true);
+    try {
+      const lista = Object.values(MICROSERVICES_CONFIG.servicios);
+      const resultados = await Promise.all(lista.map((srv) => verificarSaludMicroservicio(srv)));
+      const mapa: Record<string, EstadoSaludMicroservicio> = {};
+      for (const item of resultados) {
+        mapa[item.nombre] = item;
+      }
+      setSaludServicios(mapa);
+    } finally {
+      setVerificandoSalud(false);
+    }
+  };
 
   const criticos = useMemo(
     () =>
@@ -72,6 +126,20 @@ export const Dashboard = () => {
   ).length;
   const totalVendedores = personalAdministrativo.filter((u) => u.tipo === 'Vendedor').length;
   const clientesTienda = usuarios.filter((u) => u.tipo === 'Cliente');
+  const ticketsBandejaRol = useMemo(
+    () =>
+      mensajes.filter(
+        (t) => t.estado !== 'RESUELTO' && ticketVisibleEnBandejaRol(t, user?.tipo)
+      ).length,
+    [mensajes, user?.tipo]
+  );
+  const ticketsEscaladosSuperAdmin = useMemo(
+    () =>
+      mensajes.filter(
+        (t) => t.estado !== 'RESUELTO' && t.nivelActual === 'SuperAdmin'
+      ).length,
+    [mensajes]
+  );
 
   const columnas: Array<DataColumn<Producto>> = [
     { key: 'codigo', header: 'Código', render: (producto) => <strong>{producto.codigo}</strong> },
@@ -133,6 +201,13 @@ export const Dashboard = () => {
             variant: 'primary',
             icon: 'plus',
           },
+          {
+            keyId: 'tickets',
+            label: `Tickets Contacto (${esSuperAdmin ? ticketsEscaladosSuperAdmin : ticketsBandejaRol})`,
+            to: '/admin/tickets',
+            variant: 'soft',
+            icon: 'mail',
+          },
           ...(esSuperAdmin
             ? [
                 {
@@ -177,7 +252,7 @@ export const Dashboard = () => {
           tone="warning"
           hint={criticos.length > 0 ? 'Requieren reposición' : 'Todo bajo control'}
         />
-        {esSuperAdmin && (
+        {esSuperAdmin ? (
           <>
             <StatCard
               label="Personal Admin"
@@ -187,13 +262,25 @@ export const Dashboard = () => {
               hint={`1 super-admin · ${totalAdministradores} admin · ${totalVendedores} vend.`}
             />
             <StatCard
-              label="Mensajes internos"
+              label="Tickets Contacto"
               value={mensajes.length}
               icon="mail"
               tone="danger"
-              hint={`${clientesTienda.length} clientes registrados en tienda`}
+              hint={`${ticketsEscaladosSuperAdmin} escalados a super-admin`}
             />
           </>
+        ) : (
+          <StatCard
+            label="Tickets en tu bandeja"
+            value={ticketsBandejaRol}
+            icon="mail"
+            tone="warning"
+            hint={
+              user?.tipo === 'Vendedor'
+                ? 'Escalables a Administrador'
+                : 'Escalables a super-admin'
+            }
+          />
         )}
       </section>
 
@@ -224,6 +311,13 @@ export const Dashboard = () => {
                     to: '/admin/productos',
                     variant: 'soft',
                     icon: 'box',
+                  },
+                  {
+                    keyId: 'tickets-contacto',
+                    label: 'Revisar y escalar tickets',
+                    to: '/admin/tickets',
+                    variant: 'outline',
+                    icon: 'mail',
                   },
                   ...(esSuperAdmin
                     ? [
@@ -261,7 +355,18 @@ export const Dashboard = () => {
                 <div className="card-body">
                   <SectionHeader
                     title="Detalle interno del sistema (Exclusivo super-admin)"
-                    description="Inspección técnica interna de arquitectura, microservicios, almacenamiento reactivo y valorización."
+                    description={`Arquitectura Spring Boot ${MICROSERVICES_CONFIG.springBootVersion} (Java ${MICROSERVICES_CONFIG.javaVersion}), API Gateway :${MICROSERVICES_CONFIG.gatewayPort}, almacenamiento reactivo y valorización.`}
+                    action={
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        loading={verificandoSalud}
+                        onClick={() => void handleVerificarMicroservicios()}
+                      >
+                        Ping Actuator Health
+                      </Button>
+                    }
                   />
                   <div className="row g-3 mb-3">
                     <div className="col-12 col-md-4">
@@ -273,7 +378,8 @@ export const Dashboard = () => {
                           {formatearPrecio(valorTotalInventario)}
                         </strong>
                         <span className="small text-secondary d-block mt-1">
-                          {unidadesTotalesStock} uds. totales · {agotados.length} sin stock
+                          {unidadesTotalesStock} uds. totales · {agotados.length} sin stock ·{' '}
+                          {ordenes.length} órdenes
                         </span>
                       </div>
                     </div>
@@ -282,7 +388,7 @@ export const Dashboard = () => {
                         <span className="small text-secondary d-block">Motor de persistencia</span>
                         <strong className="fs-6 d-block">
                           {MICROSERVICES_CONFIG.habilitado
-                            ? 'Microservicios REST Activos'
+                            ? 'Spring Boot 3 REST Activo'
                             : 'Local Reactivo (Web Storage + EventBus)'}
                         </strong>
                         <span className="small text-secondary d-block mt-1">
@@ -297,7 +403,7 @@ export const Dashboard = () => {
                         </span>
                         <code className="small d-block text-dark">
                           {CLAVE_USUARIOS}, {CLAVE_CATALOGO}, {CLAVE_SESION}, {CLAVE_CARRITO},{' '}
-                          {CLAVE_MENSAJES}
+                          {CLAVE_ORDENES}, {CLAVE_MENSAJES}
                         </code>
                         <span className="small text-secondary d-block mt-1">
                           Timeout MS: {MICROSERVICES_CONFIG.timeoutMs}ms
@@ -310,31 +416,53 @@ export const Dashboard = () => {
                     <table className="table table-sm align-middle mb-0">
                       <thead>
                         <tr>
-                          <th>Microservicio</th>
-                          <th>Endpoint configurado</th>
-                          <th>Recurso</th>
+                          <th>Microservicio (Spring Boot)</th>
+                          <th>Puerto / DB</th>
+                          <th>Endpoint / Recurso</th>
                           <th>Estado</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {Object.values(MICROSERVICES_CONFIG.servicios).map((srv) => (
-                          <tr key={srv.nombre}>
-                            <td>
-                              <strong>{srv.nombre}</strong>
-                            </td>
-                            <td>
-                              <code className="small">{srv.baseUrl}</code>
-                            </td>
-                            <td>
-                              <code className="small">{srv.recursoPrincipal}</code>
-                            </td>
-                            <td>
-                              <Badge tone={srv.activo ? 'success' : 'accent'}>
-                                {srv.activo ? 'Conectado REST' : 'Listo (Mock Reactivo)'}
-                              </Badge>
-                            </td>
-                          </tr>
-                        ))}
+                        {Object.values(MICROSERVICES_CONFIG.servicios).map((srv) => {
+                          const salud = saludServicios[srv.nombre];
+                          return (
+                            <tr key={srv.nombre}>
+                              <td>
+                                <strong>{srv.nombre}</strong>
+                                <span className="d-block small text-secondary">
+                                  Swagger: <code>:{srv.puerto}/swagger-ui.html</code>
+                                </span>
+                              </td>
+                              <td>
+                                <Badge tone="primary">:{srv.puerto}</Badge>
+                                <span className="d-block small text-secondary">{srv.baseDatos}</span>
+                              </td>
+                              <td>
+                                <code className="small d-block">{srv.baseUrl}</code>
+                                <code className="small text-secondary">{srv.recursoPrincipal}</code>
+                              </td>
+                              <td>
+                                <Badge
+                                  tone={
+                                    salud?.estado === 'UP' || srv.activo
+                                      ? 'success'
+                                      : salud?.estado === 'DOWN'
+                                        ? 'danger'
+                                        : 'accent'
+                                  }
+                                >
+                                  {salud?.estado === 'UP'
+                                    ? `UP (${salud.latenciaMs ?? 0}ms)`
+                                    : salud?.estado === 'DOWN'
+                                      ? 'DOWN (Offline)'
+                                      : srv.activo
+                                        ? 'Conectado REST'
+                                        : 'Listo (Mock Reactivo)'}
+                                </Badge>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

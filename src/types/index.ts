@@ -47,13 +47,42 @@ export interface ResumenCarrito {
   cuponAplicado: string | null;
 }
 
+export type NivelTicket = 'Vendedor' | 'Administrador' | 'SuperAdmin';
+
+export type EstadoTicket =
+  | 'ABIERTO'
+  | 'ESCALADO_ADMIN'
+  | 'ESCALADO_SUPERADMIN'
+  | 'RESUELTO';
+
+export type PrioridadTicket = 'NORMAL' | 'ALTA' | 'CRITICA';
+
+export interface EventoHistorialTicket {
+  fecha: string;
+  accion: 'CREADO' | 'ESCALADO' | 'RESUELTO';
+  actorNombre: string;
+  actorRol: string;
+  desdeNivel?: NivelTicket;
+  haciaNivel?: NivelTicket;
+  nota: string;
+}
+
 export interface MensajeContacto {
   id?: string;
   nombre: string;
   correo: string;
+  asunto?: string;
   comentario?: string;
   contenido?: string;
   fecha: string;
+  actualizadoEn?: string;
+  prioridad?: PrioridadTicket;
+  estado?: EstadoTicket;
+  nivelActual?: NivelTicket;
+  destinatariosIniciales?: NivelTicket[];
+  respuestaResolucion?: string;
+  esMock?: boolean;
+  historial?: EventoHistorialTicket[];
 }
 
 export interface ResultadoValidacion {
@@ -72,6 +101,35 @@ export interface RespuestaMicroservicio<T> {
   data?: T;
   mensaje?: string;
   origen: 'local-storage' | 'microservice-api';
+}
+
+export interface OrdenCompra {
+  id: string;
+  clienteCorreo?: string;
+  clienteNombre?: string;
+  items: ItemCarrito[];
+  subtotal: number;
+  descuento: number;
+  porcentajeDescuento: number;
+  cuponAplicado: string | null;
+  total: number;
+  estado: 'CONFIRMADA' | 'PENDIENTE' | 'CANCELADA';
+  fechaCreacion: string;
+}
+
+export interface AuthTokenResponse {
+  token: string;
+  tipoToken: 'Bearer';
+  expiraEnSegundos: number;
+  usuario: Usuario;
+}
+
+export interface EstadoSaludMicroservicio {
+  nombre: string;
+  puerto: number;
+  estado: 'UP' | 'DOWN' | 'LOCAL_REACTIVE';
+  latenciaMs?: number;
+  verificadoEn: string;
 }
 
 export interface BlogPost {

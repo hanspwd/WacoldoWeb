@@ -1,13 +1,13 @@
 import { MICROSERVICES_CONFIG } from '@/config/microservices';
-import { CLAVE_SESION, CLAVE_USUARIOS, TIPOS_USUARIO, usuariosIniciales } from '@/data';
-import type { RespuestaMicroservicio, TipoUsuario, Usuario } from '@/types';
+import { CLAVE_SESION, CLAVE_TOKEN, CLAVE_USUARIOS, TIPOS_USUARIO, usuariosIniciales } from '@/data';
+import type { AuthTokenResponse, RespuestaMicroservicio, TipoUsuario, Usuario } from '@/types';
 import { formatearRut, limpiarRut } from '@/utils/validaciones';
 import { peticionMicroservicio } from './httpClient';
 import { eliminarClave, guardarJSON, leerJSON } from './storage';
 
 /**
  * Normaliza los campos de un usuario para asegurar consistencia entre el formulario
- * público de registro, el mantenedor de roles (Super-Admin) y el futuro microservicio.
+ * público de registro, el mantenedor de roles (Super-Admin) y los microservicios Spring Boot.
  */
 export function normalizarUsuario(usuario: Usuario): Usuario {
   const rutBase = usuario.rut || usuario.run || '';
@@ -58,7 +58,6 @@ export function obtenerUsuariosAlmacenados(): Usuario[] {
 
   const mapaPorCorreo = new Map<string, Usuario>();
 
-  // Asegura que la cuenta maestra SuperAdmin exista siempre aunque localStorage sea de una versión previa
   const superAdminSeed = semillaNormalizada.find((u) => u.tipo === 'SuperAdmin');
   if (superAdminSeed) {
     mapaPorCorreo.set(superAdminSeed.correo.toLowerCase(), superAdminSeed);
@@ -81,7 +80,6 @@ export function obtenerUsuariosAlmacenados(): Usuario[] {
   }
 
   const resultado = Array.from(mapaPorCorreo.values());
-  // Si el super-admin no estaba aún en localStorage previo, actualizamos el storage inmediatamente
   if (!guardados.some((u) => u?.correo?.toLowerCase() === superAdminSeed?.correo.toLowerCase())) {
     guardarJSON(CLAVE_USUARIOS, resultado);
   }
@@ -107,22 +105,39 @@ export function obtenerSesionAlmacenada(): Usuario | null {
   return sesion && sesion.correo ? normalizarUsuario(sesion) : null;
 }
 
-export function persistirSesionUsuario(usuario: Usuario): Usuario {
+export function persistirSesionUsuario(usuario: Usuario, token?: string): Usuario {
   const normalizado = normalizarUsuario(usuario);
   guardarJSON(CLAVE_SESION, normalizado, 'local');
   guardarJSON(CLAVE_SESION, normalizado, 'session');
+  if (token) {
+    guardarJSON(CLAVE_TOKEN, token, 'local');
+  }
   return normalizado;
 }
 
 export function limpiarSesionUsuario(): void {
   eliminarClave(CLAVE_SESION, 'local');
   eliminarClave(CLAVE_SESION, 'session');
+  eliminarClave(CLAVE_TOKEN, 'local');
 }
 
 /**
- * Adaptadores asíncronos preparados para conectar con el Microservicio de Usuarios y Auth.
+ * Adaptadores asíncronos conectados con los Microservicios Spring Boot (`ms-auth-usuarios` y `ms-usuarios-roles`).
  */
-export async function sincronizarUsuariosMicroservicio(): Promise<RespuestaMicroservicio<Usuario[]>> {
+export async function autenticarUsuarioMicroservicio(
+  correo: string,
+  password: string
+): Promise<RespuestaMicroservicio<AuthTokenResponse>> {
+  const { baseUrl } = MICROSERVICES_CONFIG.servicios.auth;
+  return peticionMicroservicio<AuthTokenResponse>(`${baseUrl}/login`, {
+    method: 'POST',
+    body: JSON.stringify({ correo: correo.trim().toLowerCase(), password }),
+  });
+}
+
+export async function sincronizarUsuariosMicroservicio(): Promise<
+  RespuestaMicroservicio<Usuario[]>
+> {
   const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.usuarios;
   return peticionMicroservicio<Usuario[]>(`${baseUrl}${recursoPrincipal}`, {
     method: 'GET',
@@ -142,4 +157,16 @@ export async function guardarUsuarioMicroservicio(
     method: enEdicion ? 'PUT' : 'POST',
     body: JSON.stringify(normalizarUsuario(usuario)),
   });
+}
+
+export async function eliminarUsuarioMicroservicio(
+  correo: string
+): Promise<RespuestaMicroservicio<void>> {
+  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.usuarios;
+  return peticionMicroservicio<void>(
+    `${baseUrl}${recursoPrincipal}/${encodeURIComponent(correo.trim().toLowerCase())}`,
+    {
+      method: 'DELETE',
+    }
+  );
 }
