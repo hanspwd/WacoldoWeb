@@ -64,13 +64,13 @@ interface AuthContextType {
     correo: string,
     password: string
   ) => Promise<{ exito: boolean; mensaje: string; tipo?: TipoUsuario; usuario?: Usuario }>;
-  register: (datos: RegistroUsuarioInput) => {
+  register: (datos: RegistroUsuarioInput) => Promise<{
     exito: boolean;
     mensaje: string;
     campo?: string;
     tipo?: TipoUsuario;
     usuario?: Usuario;
-  };
+  }>;
   logout: () => void;
   guardarUsuarioAdmin: (
     usuario: Usuario,
@@ -166,12 +166,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           };
         }
 
-        if (remoto.status === 401 || remoto.status === 403) {
-          return {
-            exito: false,
-            mensaje: 'Credenciales inválidas. Revisa tu correo y contraseña.',
-          };
-        }
+        // 401/403: puede ser una cuenta que existe SOLO en local (registrada con el backend
+        // caído). No cortamos aquí: se intenta el fallback local más abajo. Si tampoco existe
+        // en local, recién ahí se devuelve "credenciales inválidas".
         if (remoto.status === 429) {
           return {
             exito: false,
@@ -203,6 +200,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const sesionNormalizada = persistirSesionUsuario(encontrado);
       setUser(sesionNormalizada);
 
+      // Best-effort: si esta cuenta existía SOLO en local (p. ej. se registró con el backend
+      // caído), la damos de alta en el backend para que "fluya" de aquí en más.
+      void guardarUsuarioMicroservicio(encontrado, false);
+
       void autenticarUsuarioMicroservicio(emailNorm, passTrim).then((respuesta) => {
         if (respuesta.ok && respuesta.data?.token) {
           persistirSesionUsuario(respuesta.data.usuario ?? sesionNormalizada, respuesta.data.token);
@@ -219,7 +220,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [usuarios]
   );
 
-  const register = useCallback((datos: RegistroUsuarioInput) => {
+  const register = useCallback(async (datos: RegistroUsuarioInput) => {
     const listaActual = obtenerUsuariosAlmacenados();
     const emailNorm = datos.correo.trim().toLowerCase();
 
@@ -255,12 +256,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       direccion: datos.direccion || '',
     });
 
+    // Con microservicios activos, creamos SIEMPRE la cuenta en el servidor y esperamos la
+    // respuesta: así el login posterior funciona (y no quedan cuentas "fantasma" en local).
+    if (MICROSERVICES_CONFIG.habilitado) {
+      const remoto = await guardarUsuarioMicroservicio(nuevoUsuario, false);
+      // 409 = ya existe en el backend (cuenta previa válida) -> se permite continuar.
+      if (!remoto.ok && remoto.status !== 409) {
+        return {
+          exito: false,
+          campo: 'correo',
+          mensaje:
+            remoto.mensaje ??
+            'No pudimos crear tu cuenta en el servidor. Verifica tu conexión e inténtalo de nuevo.',
+        };
+      }
+    }
+
     const nuevaLista = persistirUsuarios([...listaActual, nuevoUsuario]);
     setUsuarios(nuevaLista);
 
     // El registro NO inicia sesión automáticamente: el usuario debe loguearse manualmente.
-    void guardarUsuarioMicroservicio(nuevoUsuario, false);
-
     return {
       exito: true,
       mensaje: '¡Cuenta creada! Ahora inicia sesión para continuar.',

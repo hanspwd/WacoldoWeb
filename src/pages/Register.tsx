@@ -116,7 +116,7 @@ export const Register = () => {
     showToast(`RUT válido asignado: ${sugerido}`, 'info');
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
     if (!validateAll()) {
@@ -124,7 +124,7 @@ export const Register = () => {
       return;
     }
 
-    const resultado = register({
+    const resultado = await register({
       rut: values.rut,
       nombre: values.nombre,
       correo: values.correo,
