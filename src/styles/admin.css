@@ -383,3 +383,42 @@
     max-width: none;
   }
 }
+
+/* ==========================================================================
+   Robustez de layout ante zoom / anchos intermedios
+   Evita que columnas flex/grid "no se encojan" y desborden (el contenido se
+   estiraba/rompía a ciertos zoom). min-width:0 es el fix estándar de flexbox.
+   ========================================================================== */
+.admin-shell {
+  overflow-x: clip;
+}
+
+.admin-content,
+.admin-main,
+.admin-main__inner {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-main__inner {
+  width: 100%;
+}
+
+/* Las columnas (Bootstrap .col) son flex-items: permitir que bajen de su
+   min-content para que las tablas anchas hagan scroll DENTRO de su tarjeta
+   en vez de desbordar toda la página. */
+.admin-main .row {
+  min-width: 0;
+}
+
+.admin-main .row > * {
+  min-width: 0;
+}
+
+/* Textos/URLs largos (p. ej. las URLs de microservicios) no deben ensanchar. */
+.admin-main code,
+.admin-main td,
+.admin-main th {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
