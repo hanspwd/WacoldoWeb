@@ -258,14 +258,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const nuevaLista = persistirUsuarios([...listaActual, nuevoUsuario]);
     setUsuarios(nuevaLista);
 
-    const sesionActiva = persistirSesionUsuario(nuevoUsuario);
-    setUser(sesionActiva);
-
+    // El registro NO inicia sesión automáticamente: el usuario debe loguearse manualmente.
     void guardarUsuarioMicroservicio(nuevoUsuario, false);
 
     return {
       exito: true,
-      mensaje: 'Registro exitoso. ¡Bienvenido a Wacoldo Store!',
+      mensaje: '¡Cuenta creada! Ahora inicia sesión para continuar.',
       tipo: nuevoUsuario.tipo,
       usuario: nuevoUsuario,
     };

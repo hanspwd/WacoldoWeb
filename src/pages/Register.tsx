@@ -143,8 +143,8 @@ export const Register = () => {
       return;
     }
 
-    showToast(resultado.mensaje);
-    navigate('/');
+    showToast(resultado.mensaje, 'success');
+    navigate('/login');
   };
 
   return (

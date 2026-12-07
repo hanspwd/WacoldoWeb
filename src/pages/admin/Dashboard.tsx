@@ -284,8 +284,8 @@ export const Dashboard = () => {
         )}
       </section>
 
-      <div className="row g-4">
-        <div className="col-12 col-xl-7">
+      <div className="admin-dash-grid">
+        <div className="admin-dash-grid__main">
           <Card>
             <div className="card-body">
               <SectionHeader
@@ -567,7 +567,7 @@ export const Dashboard = () => {
           )}
         </div>
 
-        <div className="col-12 col-xl-5">
+        <div className="admin-dash-grid__side">
           <Card>
             <div className="card-body">
               <SectionHeader

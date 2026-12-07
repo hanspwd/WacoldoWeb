@@ -255,6 +255,9 @@
   gap: 1.5rem;
   max-width: 1240px;
   margin: 0 auto;
+  /* Contenedor de consulta: los grids internos responden al ancho REAL del
+     contenido (no al del viewport), evitando que el sidebar de 280px los apriete. */
+  container-type: inline-size;
 }
 
 .admin-main .page-header__title {
@@ -270,8 +273,20 @@
    ========================================================================== */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+}
+
+@container (min-width: 520px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 1000px) {
+  .stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .table-toolbar {
@@ -352,11 +367,7 @@
   }
 }
 
-@media (max-width: 1199.98px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+/* .stats-grid responsive por container queries (ver bloque base). */
 
 @media (max-width: 575.98px) {
   .admin-main {
@@ -373,10 +384,6 @@
 
   .admin-topbar__badge {
     display: none;
-  }
-
-  .stats-grid {
-    grid-template-columns: 1fr;
   }
 
   .table-toolbar__search {
@@ -421,4 +428,19 @@
 .admin-main th {
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* Grid del Dashboard (2 columnas) que responde al CONTENEDOR (no al viewport):
+   si el contenido es angosto (100% en laptops), apila limpio en vez de apretarse. */
+.admin-dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@container (min-width: 900px) {
+  .admin-dash-grid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
 }
