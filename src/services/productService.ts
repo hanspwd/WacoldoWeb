@@ -38,7 +38,7 @@ export function persistirProductos(productos: Producto[]): Producto[] {
 }
 
 /**
- * Adaptadores REST para el Microservicio Spring Boot `ms-catalogo-inventario` (:8083).
+ * Adaptadores REST para `catalogo-inventario-service` (:8087).
  */
 export async function sincronizarProductosMicroservicio(): Promise<
   RespuestaMicroservicio<Producto[]>
@@ -80,8 +80,8 @@ export async function eliminarProductoMicroservicio(
 export async function descontarStockMicroservicio(
   items: Array<{ codigo: string; cantidad: number }>
 ): Promise<RespuestaMicroservicio<Producto[]>> {
-  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.productos;
-  return peticionMicroservicio<Producto[]>(`${baseUrl}${recursoPrincipal}/descontar-stock`, {
+  const { baseUrl } = MICROSERVICES_CONFIG.servicios.productos;
+  return peticionMicroservicio<Producto[]>(`${baseUrl}/inventario/descontar-stock`, {
     method: 'POST',
     body: JSON.stringify({ items }),
   });

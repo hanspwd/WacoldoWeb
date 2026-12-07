@@ -16,6 +16,7 @@ interface CartSummaryProps {
   onRemoveCoupon: () => void;
   onCheckout: () => void;
   onRequestClear: () => void;
+  procesando?: boolean;
 }
 
 export const CartSummary = ({
@@ -25,6 +26,7 @@ export const CartSummary = ({
   onRemoveCoupon,
   onCheckout,
   onRequestClear,
+  procesando = false,
 }: CartSummaryProps) => {
   const [codigoCupon, setCodigoCupon] = useState('');
   const { showToast } = useToast();
@@ -46,13 +48,16 @@ export const CartSummary = ({
       label: 'Vaciar carrito',
       variant: 'danger',
       icon: 'trash',
+      disabled: procesando,
       onClick: onRequestClear,
     },
     {
       keyId: 'pagar',
-      label: 'Ir a pagar',
+      label: procesando ? 'Procesando…' : 'Ir a pagar',
       variant: 'primary',
       icon: 'shield',
+      loading: procesando,
+      disabled: procesando,
       onClick: onCheckout,
     },
   ];

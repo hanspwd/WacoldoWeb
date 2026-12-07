@@ -4,7 +4,6 @@ import { Producto } from '@/types';
 import { CATEGORIAS, CLAVE_CATALOGO } from '@/data';
 import { suscribirCambiosStorage } from '@/services/storage';
 import {
-  descontarStockMicroservicio,
   eliminarProductoMicroservicio,
   guardarProductoMicroservicio,
   normalizarProducto,
@@ -27,7 +26,7 @@ const ProductContext = createContext<ProductContextType | undefined>(undefined);
 /**
  * Proveedor reactivo de catálogo e inventario (`ProductProvider`).
  * Persiste los cambios de forma síncrona mediante `productService` y sincroniza
- * en segundo plano con el microservicio Spring Boot `ms-catalogo-inventario` (:8083).
+ * en segundo plano con el microservicio Spring Boot `catalogo-inventario-service` (:8087).
  */
 export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [productos, setProductos] = useState<Producto[]>(() => obtenerProductosAlmacenados());
@@ -125,7 +124,6 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
         })
       );
       setProductos(actualizada);
-      void descontarStockMicroservicio(itemsCompra);
     },
     []
   );

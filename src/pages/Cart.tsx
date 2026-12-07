@@ -1,25 +1,34 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useProducts } from '@/context/ProductContext';
 import { useToast } from '@/context/ToastContext';
+import { MICROSERVICES_CONFIG } from '@/config/microservices';
 import { registrarOrdenCompra } from '@/services/orderService';
+import { crearPedidoMicroservicio } from '@/services/pedidosService';
+import { crearIntencionPago, resolverPagoSimulado } from '@/services/pagosService';
+import { obtenerTokenAcceso } from '@/services/httpClient';
 import { ActionBar } from '@/components/ui/ActionGroup';
 import { CartItemRow } from '@/components/cart/CartItemRow';
 import { CartSummary } from '@/components/cart/CartSummary';
+import { PaymentSimulator } from '@/components/cart/PaymentSimulator';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import type { Pago } from '@/types';
 
 export const Cart = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const {
     items,
     totalCantidad,
     resumen,
+    cupon,
     establecerCantidad,
     eliminarItem,
     vaciarCarrito,
@@ -31,6 +40,8 @@ export const Cart = () => {
 
   const [confirmarVaciar, setConfirmarVaciar] = useState(false);
   const [pedidoConfirmado, setPedidoConfirmado] = useState<string | null>(null);
+  const [pagoPendiente, setPagoPendiente] = useState<Pago | null>(null);
+  const [procesando, setProcesando] = useState(false);
 
   usePageTitle('Mi carrito');
 
@@ -51,22 +62,79 @@ export const Cart = () => {
     showToast('Producto eliminado del carrito.', 'info');
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
+    if (procesando) return;
+    const payload = items.map((item) => ({ codigo: item.codigo, cantidad: item.cantidad }));
+
+    // Con microservicios: pedido real en pedidos-service (:8089) + intención de pago en pagos-service (:8085).
+    if (MICROSERVICES_CONFIG.habilitado) {
+      if (!obtenerTokenAcceso()) {
+        showToast('Inicia sesión para finalizar tu compra.', 'danger');
+        navigate('/login');
+        return;
+      }
+
+      setProcesando(true);
+      try {
+        const ordenResp = await crearPedidoMicroservicio(payload, {
+          cupon,
+          clienteCorreo: user?.correo,
+          clienteNombre: user?.nombre,
+        });
+        if (!ordenResp.ok || !ordenResp.data?.id) {
+          showToast(ordenResp.mensaje ?? 'No pudimos registrar tu pedido.', 'danger');
+          return;
+        }
+        descontarStock(payload);
+
+        const intencion = await crearIntencionPago(ordenResp.data.id, 'tarjeta');
+        if (!intencion.ok || !intencion.data) {
+          showToast('Pedido creado, pero no se pudo iniciar el pago.', 'danger');
+          setPedidoConfirmado(ordenResp.data.id);
+          vaciarCarrito();
+          return;
+        }
+        setPagoPendiente(intencion.data);
+      } finally {
+        setProcesando(false);
+      }
+      return;
+    }
+
+    // Modo local reactivo (sin backend)
     const orden = registrarOrdenCompra({
       clienteCorreo: user?.correo,
       clienteNombre: user?.nombre,
       items,
       resumen,
     });
-    descontarStock(
-      items.map((item) => ({
-        codigo: item.codigo,
-        cantidad: item.cantidad,
-      }))
-    );
+    descontarStock(payload);
     setPedidoConfirmado(orden.id);
     vaciarCarrito();
     showToast('¡Gracias por tu compra! Tu pedido fue generado y el stock actualizado.');
+  };
+
+  const handleResultadoPago = async (aprobado: boolean) => {
+    if (!pagoPendiente || procesando) return;
+    setProcesando(true);
+    try {
+      const resp = await resolverPagoSimulado(pagoPendiente.transaccionId ?? '', aprobado);
+      if (!resp.ok) {
+        showToast(resp.mensaje ?? 'No se pudo procesar el pago.', 'danger');
+        return;
+      }
+      const pedidoId = pagoPendiente.pedidoId;
+      setPagoPendiente(null);
+      if (aprobado) {
+        vaciarCarrito();
+        setPedidoConfirmado(pedidoId);
+        showToast('¡Pago aprobado! Tu pedido quedó confirmado y pagado.');
+      } else {
+        showToast('Pago rechazado. Tu pedido fue cancelado y el stock repuesto.', 'danger');
+      }
+    } finally {
+      setProcesando(false);
+    }
   };
 
   const handleVaciar = () => {
@@ -74,6 +142,12 @@ export const Cart = () => {
     setConfirmarVaciar(false);
     showToast('Carrito vaciado.', 'info');
   };
+
+  if (pagoPendiente) {
+    return (
+      <PaymentSimulator pago={pagoPendiente} procesando={procesando} onResult={handleResultadoPago} />
+    );
+  }
 
   if (pedidoConfirmado) {
     return (
@@ -185,8 +259,11 @@ export const Cart = () => {
               itemCount={totalCantidad}
               onApplyCoupon={aplicarCupon}
               onRemoveCoupon={removerCupon}
-              onCheckout={handleCheckout}
+              onCheckout={() => {
+                void handleCheckout();
+              }}
               onRequestClear={() => setConfirmarVaciar(true)}
+              procesando={procesando}
             />
           </div>
         </div>

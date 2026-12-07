@@ -1,7 +1,8 @@
 import { MICROSERVICES_CONFIG } from '@/config/microservices';
 import { CLAVE_ORDENES } from '@/data';
-import type { ItemCarrito, OrdenCompra, RespuestaMicroservicio, ResumenCarrito } from '@/types';
+import type { ItemCarrito, OrdenCompra, Pedido, RespuestaMicroservicio, ResumenCarrito } from '@/types';
 import { peticionMicroservicio } from './httpClient';
+import { crearPedidoMicroservicio } from './pedidosService';
 import { guardarJSON, leerJSON, suscribirCambiosStorage } from './storage';
 
 export function obtenerOrdenesAlmacenadas(): OrdenCompra[] {
@@ -43,23 +44,27 @@ export function suscribirOrdenes(callback: (ordenes: OrdenCompra[]) => void): ()
 }
 
 /**
- * Adaptadores REST para el Microservicio Spring Boot `ms-carrito-pedidos` (:8084).
+ * Adaptadores REST para `pedidos-service` (:8089).
  */
 export async function crearOrdenMicroservicio(
   orden: OrdenCompra
-): Promise<RespuestaMicroservicio<OrdenCompra>> {
-  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.pedidos;
-  return peticionMicroservicio<OrdenCompra>(`${baseUrl}${recursoPrincipal}`, {
-    method: 'POST',
-    body: JSON.stringify(orden),
-  });
+): Promise<RespuestaMicroservicio<Pedido>> {
+  // Contrato de pedidos-service: solo {codigo, cantidad}; el servidor recalcula precio y stock.
+  return crearPedidoMicroservicio(
+    orden.items.map((item) => ({ codigo: item.codigo, cantidad: item.cantidad })),
+    {
+      cupon: orden.cuponAplicado,
+      clienteCorreo: orden.clienteCorreo,
+      clienteNombre: orden.clienteNombre,
+    }
+  );
 }
 
 export async function sincronizarOrdenesMicroservicio(): Promise<
   RespuestaMicroservicio<OrdenCompra[]>
 > {
-  const { baseUrl, recursoPrincipal } = MICROSERVICES_CONFIG.servicios.pedidos;
-  return peticionMicroservicio<OrdenCompra[]>(`${baseUrl}${recursoPrincipal}`, {
+  const { baseUrl } = MICROSERVICES_CONFIG.servicios.pedidos;
+  return peticionMicroservicio<OrdenCompra[]>(`${baseUrl}`, {
     method: 'GET',
   });
 }

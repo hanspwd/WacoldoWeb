@@ -150,3 +150,43 @@ export interface MiembroEquipo {
   descripcion: string;
   iniciales: string;
 }
+
+export interface PedidoItem {
+  codigo: string;
+  nombre?: string;
+  precio?: number;
+  cantidad: number;
+  imagen?: string;
+}
+
+/** Pedido registrado por `ms-pedidos` (pedidos-service). */
+export interface Pedido {
+  id: string;
+  clienteId?: number;
+  clienteCorreo?: string;
+  clienteNombre?: string;
+  items: PedidoItem[];
+  subtotal?: number;
+  descuento?: number;
+  porcentajeDescuento?: number;
+  cupon?: string | null;
+  total?: number;
+  estado?: string;
+  fechaCreacion?: string;
+}
+
+/** Pago emitido por `pagos-service` (capa anti-corrupción sobre el PSP). */
+export interface Pago {
+  id: string;
+  pedidoId: string;
+  monto?: number;
+  moneda?: string;
+  estado?: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | string;
+  proveedor?: string;
+  transaccionId?: string;
+  metodoPago?: string;
+  mensaje?: string;
+  urlPago?: string;
+  fechaCreacion?: string;
+  fechaActualizacion?: string;
+}

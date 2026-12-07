@@ -3,15 +3,16 @@
  *
  * Permite conmutar de forma transparente entre:
  * 1. Persistencia reactiva local (`localStorage` + EventBus reactivo) durante desarrollo sin backend levantado.
- * 2. Ecosistema de Microservicios Spring Boot 3 (API Gateway :8080 + 5 microservicios independientes :8081-:8085)
+ * 2. Ecosistema de Microservicios Spring Boot 4 (API Gateway :8080 + un servicio por dominio)
  *    mediante variables de entorno de Vite (`VITE_*`).
  *
- * Nota: WacoldoApi expone cada dominio directamente (no hay API Gateway). El contrato real es:
- *  - ms-auth                -> /api/v1/auth
- *  - ms-usuarios-roles      -> /api/v1/usuarios
- *  - ms-catalogo-inventario -> /api/v1/productos
- *  - ms-carrito-pedidos     -> /api/v1/pedidos
- *  - ms-contacto-mensajes   -> /api/v1/contacto
+ * Nota: el frontend consume TODO a través del API Gateway `http://localhost:8080/api/v1`.
+ * Los puertos directos se usan solo para health/swagger. El contrato es:
+ *  - iniciosesion-service        -> /api/v1/auth        (:8086)
+ *  - registro-usuarios-service   -> /api/v1/usuarios    (:8081)
+ *  - catalogo-inventario-service -> /api/v1/productos   (:8087)
+ *  - pedidos-service             -> /api/v1/pedidos     (:8089)  [POST /cliente]
+ *  - contacto-service            -> /api/v1/contacto    (:8088)
  */
 
 export interface EndpointMicroservicio {
@@ -41,70 +42,81 @@ export const MICROSERVICES_CONFIG = {
   habilitado: MICROSERVICIOS_ACTIVOS,
   gatewayUrl: API_GATEWAY_URL,
   gatewayPort: 8080,
-  springBootVersion: '3.4.3',
+  springBootVersion: '4.0.7',
   javaVersion: '21',
   timeoutMs: Number(env.VITE_API_TIMEOUT_MS ?? 8000),
   servicios: {
     auth: {
-      nombre: 'ms-auth-usuarios',
-      artifactId: 'ms-auth-usuarios',
-      puerto: 8081,
+      nombre: 'iniciosesion-service',
+      artifactId: 'iniciosesion-service',
+      puerto: 8086,
       baseUrl:
         (env.VITE_AUTH_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/auth`,
       activo: MICROSERVICIOS_ACTIVOS,
-      recursoPrincipal: '/usuarios',
-      healthUrl: 'http://localhost:8081/actuator/health',
-      swaggerUrl: 'http://localhost:8081/swagger-ui.html',
-      baseDatos: 'wacoldo_auth_db',
+      recursoPrincipal: '',
+      healthUrl: 'http://localhost:8086/actuator/health',
+      swaggerUrl: 'http://localhost:8086/doc/swagger-ui.html',
+      baseDatos: 'iniciosesion_db',
     },
     usuarios: {
-      nombre: 'ms-usuarios-roles',
-      artifactId: 'ms-usuarios-roles',
-      puerto: 8082,
+      nombre: 'registro-usuarios-service',
+      artifactId: 'registro-usuarios-service',
+      puerto: 8081,
       baseUrl:
         (env.VITE_USERS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/usuarios`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '/personal-y-clientes',
-      healthUrl: 'http://localhost:8082/actuator/health',
-      swaggerUrl: 'http://localhost:8082/swagger-ui.html',
-      baseDatos: 'wacoldo_users_db',
+      healthUrl: 'http://localhost:8081/actuator/health',
+      swaggerUrl: 'http://localhost:8081/doc/swagger-ui.html',
+      baseDatos: 'usuarios_db',
     },
     productos: {
-      nombre: 'ms-catalogo-inventario',
-      artifactId: 'ms-catalogo-inventario',
-      puerto: 8083,
+      nombre: 'catalogo-inventario-service',
+      artifactId: 'catalogo-inventario-service',
+      puerto: 8087,
       baseUrl:
-        (env.VITE_PRODUCTS_MICROSERVICE_URL as string | undefined) ??
-        `${API_GATEWAY_URL}/productos`,
+        (env.VITE_PRODUCTS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/productos`,
       activo: MICROSERVICIOS_ACTIVOS,
-      recursoPrincipal: '/catalogo',
-      healthUrl: 'http://localhost:8083/actuator/health',
-      swaggerUrl: 'http://localhost:8083/swagger-ui.html',
-      baseDatos: 'wacoldo_catalog_db',
+      recursoPrincipal: '',
+      healthUrl: 'http://localhost:8087/actuator/health',
+      swaggerUrl: 'http://localhost:8087/doc/swagger-ui.html',
+      baseDatos: 'productos_db',
     },
     pedidos: {
-      nombre: 'ms-carrito-pedidos',
-      artifactId: 'ms-carrito-pedidos',
-      puerto: 8084,
+      nombre: 'pedidos-service',
+      artifactId: 'pedidos-service',
+      puerto: 8089,
       baseUrl:
         (env.VITE_ORDERS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/pedidos`,
       activo: MICROSERVICIOS_ACTIVOS,
-      recursoPrincipal: '/ordenes',
-      healthUrl: 'http://localhost:8084/actuator/health',
-      swaggerUrl: 'http://localhost:8084/swagger-ui.html',
-      baseDatos: 'wacoldo_orders_db',
+      recursoPrincipal: '/cliente',
+      healthUrl: 'http://localhost:8089/actuator/health',
+      swaggerUrl: 'http://localhost:8089/doc/swagger-ui.html',
+      baseDatos: 'pedidos_db',
     },
     contacto: {
-      nombre: 'ms-contacto-mensajes',
-      artifactId: 'ms-contacto-mensajes',
-      puerto: 8085,
+      nombre: 'contacto-service',
+      artifactId: 'contacto-service',
+      puerto: 8088,
       baseUrl:
         (env.VITE_MESSAGES_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/contacto`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '/mensajes',
+      healthUrl: 'http://localhost:8088/actuator/health',
+      swaggerUrl: 'http://localhost:8088/doc/swagger-ui.html',
+      baseDatos: 'contacto_db',
+    },
+    pagos: {
+      nombre: 'pagos-service',
+      artifactId: 'pagos-service',
+      puerto: 8085,
+      baseUrl:
+        (env.VITE_PAYMENTS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/pagos`,
+      activo: MICROSERVICIOS_ACTIVOS,
+      recursoPrincipal: '',
       healthUrl: 'http://localhost:8085/actuator/health',
-      swaggerUrl: 'http://localhost:8085/swagger-ui.html',
-      baseDatos: 'wacoldo_contact_db',
+      swaggerUrl: 'http://localhost:8085/doc/swagger-ui.html',
+      baseDatos: 'pagos_db',
     },
   } satisfies Record<string, EndpointMicroservicio>,
 } as const;

@@ -388,7 +388,7 @@ export const Dashboard = () => {
                         <span className="small text-secondary d-block">Motor de persistencia</span>
                         <strong className="fs-6 d-block">
                           {MICROSERVICES_CONFIG.habilitado
-                            ? 'Spring Boot 3 REST Activo'
+                            ? 'Spring Boot 4 REST Activo'
                             : 'Local Reactivo (Web Storage + EventBus)'}
                         </strong>
                         <span className="small text-secondary d-block mt-1">
