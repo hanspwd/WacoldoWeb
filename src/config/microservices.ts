@@ -30,7 +30,7 @@ export interface EndpointMicroservicio {
 const env = import.meta.env ?? {};
 
 const API_GATEWAY_URL =
-  (env.VITE_API_GATEWAY_URL as string | undefined) ?? 'http://localhost:8080/api/v1';
+  (env.VITE_API_GATEWAY_URL as string | undefined) ?? 'http://localhost:18080/api/v1';
 const MICROSERVICIOS_ACTIVOS =
   String(env.VITE_ENABLE_MICROSERVICES ?? 'false').toLowerCase() === 'true';
 
@@ -41,7 +41,7 @@ export const MICROSERVICES_CONFIG = {
    */
   habilitado: MICROSERVICIOS_ACTIVOS,
   gatewayUrl: API_GATEWAY_URL,
-  gatewayPort: 8080,
+  gatewayPort: 18080,
   springBootVersion: '4.0.7',
   javaVersion: '21',
   timeoutMs: Number(env.VITE_API_TIMEOUT_MS ?? 8000),
@@ -54,8 +54,8 @@ export const MICROSERVICES_CONFIG = {
         (env.VITE_AUTH_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/auth`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '',
-      healthUrl: 'http://localhost:8086/actuator/health',
-      swaggerUrl: 'http://localhost:8086/doc/swagger-ui.html',
+      healthUrl: 'http://localhost:18086/actuator/health',
+      swaggerUrl: 'http://localhost:18086/doc/swagger-ui.html',
       baseDatos: 'iniciosesion_db',
     },
     usuarios: {
@@ -66,8 +66,8 @@ export const MICROSERVICES_CONFIG = {
         (env.VITE_USERS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/usuarios`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '/personal-y-clientes',
-      healthUrl: 'http://localhost:8081/actuator/health',
-      swaggerUrl: 'http://localhost:8081/doc/swagger-ui.html',
+      healthUrl: 'http://localhost:18081/actuator/health',
+      swaggerUrl: 'http://localhost:18081/doc/swagger-ui.html',
       baseDatos: 'usuarios_db',
     },
     productos: {
@@ -78,8 +78,8 @@ export const MICROSERVICES_CONFIG = {
         (env.VITE_PRODUCTS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/productos`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '',
-      healthUrl: 'http://localhost:8087/actuator/health',
-      swaggerUrl: 'http://localhost:8087/doc/swagger-ui.html',
+      healthUrl: 'http://localhost:18087/actuator/health',
+      swaggerUrl: 'http://localhost:18087/doc/swagger-ui.html',
       baseDatos: 'productos_db',
     },
     pedidos: {
@@ -90,8 +90,8 @@ export const MICROSERVICES_CONFIG = {
         (env.VITE_ORDERS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/pedidos`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '/cliente',
-      healthUrl: 'http://localhost:8089/actuator/health',
-      swaggerUrl: 'http://localhost:8089/doc/swagger-ui.html',
+      healthUrl: 'http://localhost:18089/actuator/health',
+      swaggerUrl: 'http://localhost:18089/doc/swagger-ui.html',
       baseDatos: 'pedidos_db',
     },
     contacto: {
@@ -102,8 +102,8 @@ export const MICROSERVICES_CONFIG = {
         (env.VITE_MESSAGES_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/contacto`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '/mensajes',
-      healthUrl: 'http://localhost:8088/actuator/health',
-      swaggerUrl: 'http://localhost:8088/doc/swagger-ui.html',
+      healthUrl: 'http://localhost:18088/actuator/health',
+      swaggerUrl: 'http://localhost:18088/doc/swagger-ui.html',
       baseDatos: 'contacto_db',
     },
     pagos: {
@@ -114,8 +114,8 @@ export const MICROSERVICES_CONFIG = {
         (env.VITE_PAYMENTS_MICROSERVICE_URL as string | undefined) ?? `${API_GATEWAY_URL}/pagos`,
       activo: MICROSERVICIOS_ACTIVOS,
       recursoPrincipal: '',
-      healthUrl: 'http://localhost:8085/actuator/health',
-      swaggerUrl: 'http://localhost:8085/doc/swagger-ui.html',
+      healthUrl: 'http://localhost:18085/actuator/health',
+      swaggerUrl: 'http://localhost:18085/doc/swagger-ui.html',
       baseDatos: 'pagos_db',
     },
   } satisfies Record<string, EndpointMicroservicio>,
